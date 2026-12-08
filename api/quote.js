@@ -18,6 +18,9 @@ async function fromPolling(codes) {
       price,
       change: toNum(d.compareToPreviousClosePrice),
       rate: toNum(d.fluctuationsRatio),
+      open: toNum(d.openPrice) || null,
+      high: toNum(d.highPrice) || null,
+      low: toNum(d.lowPrice) || null,
       status: d.marketStatus || '',
     };
   }
@@ -28,7 +31,7 @@ async function fromBasic(code) {
   const d = await fetchJSON(`https://m.stock.naver.com/api/stock/${code}/basic`, { headers: { Referer: 'https://m.stock.naver.com/' } });
   const price = toNum(d.closePrice);
   if (!price) return null;
-  return { name: d.stockName || '', price, change: toNum(d.compareToPreviousClosePrice), rate: toNum(d.fluctuationsRatio), status: d.marketStatus || '' };
+  return { name: d.stockName || '', price, change: toNum(d.compareToPreviousClosePrice), rate: toNum(d.fluctuationsRatio), open: toNum(d.openPrice) || null, high: toNum(d.highPrice) || null, low: toNum(d.lowPrice) || null, status: d.marketStatus || '' };
 }
 
 export default async function handler(req, res) {
