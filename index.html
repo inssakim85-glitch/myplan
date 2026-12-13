@@ -536,7 +536,7 @@ html.m .accc{flex-basis:160px}html.m .qgrid{grid-template-columns:1fr}
 .scrow{display:grid;grid-template-columns:1fr 130px auto 30px;gap:8px;align-items:center;margin-bottom:8px}.scrow .in{border:1px solid var(--bd);border-radius:10px;padding:9px 11px;font-size:14px;font-family:inherit;width:100%;box-sizing:border-box}.scrow .in.num{text-align:right}
 .scsum{text-align:right;font-size:12.5px;margin:2px 40px 8px 0}
 .scqb{border:1px solid var(--bd);background:#fff;border-radius:14px;padding:4px 10px;font-size:12px;cursor:pointer;font-family:inherit}.scqb:hover{border-color:var(--pri);color:var(--pri)}
-#scpl,#pdj{display:flex;flex-direction:column;gap:4px;justify-content:center}#scpl div,#pdj div{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px}#scpl span,#pdj span{color:var(--mut)}
+#scpl,#pdj,#scres{display:flex;flex-direction:column;gap:4px;justify-content:center}#scpl div,#pdj div,#scres div{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px}#scpl span,#pdj span,#scres span{color:var(--mut)}
 .scq{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;margin-top:-4px}
 html.m .sh-t{flex-wrap:wrap}html.m .sh-n{white-space:nowrap;font-size:18px}
 html.m .scwrap,html.t .scwrap{grid-template-columns:1fr}html.m .sclist{position:static}
@@ -551,6 +551,12 @@ html.m .scwrap,html.t .scwrap{grid-template-columns:1fr}html.m .sclist{position:
 .pd-n{display:flex;flex-direction:column;gap:4px;font-size:13px}.pd-n div{display:grid;grid-template-columns:80px 1fr auto;align-items:baseline;gap:6px}.pd-n span{color:var(--mut);font-size:12px}.pd-n em{font-style:normal;font-size:12px;color:#d92d20}.pd-n i{font-style:normal;font-size:10.5px}
 .pd-c{margin-top:8px;font-size:12.5px;line-height:1.5;background:#fffaf2;border-radius:8px;padding:6px 9px;white-space:pre-wrap}.pd-c.rv{background:#f3f6fb}
 .pdpct{font-style:normal;font-size:12px;color:#d92d20;font-weight:600;margin-left:6px}
+
+.sc-ph{cursor:pointer;margin-bottom:0}.scpcard.open .sc-ph{margin-bottom:12px}.sc-ph .car{display:inline-flex;color:var(--mut);transition:transform .15s}.scpcard.open .sc-ph .car{transform:rotate(90deg)}
+.scsum1{font-size:13px;font-weight:500;color:#4a5468;margin-left:8px}
+.scpast-t{display:flex;align-items:center;gap:6px;width:100%;border:0;background:#f5f6fa;border-radius:10px;padding:8px 11px;margin-top:10px;font-family:inherit;font-size:12.5px;color:#4a5468;cursor:pointer}.scpast-t .sp{flex:1}
+.scitem.past{opacity:.85;background:#fbfbfd}
+.scnote{font-size:12px;margin-top:-6px;line-height:1.7}.scnote:empty{display:none}.scnote.ok{color:#067647}.scnote.warn{color:#b54708}.scnote .scqb{margin:2px 2px}
 </style>
 </head>
 <body>
@@ -2110,28 +2116,48 @@ function renderLedger(){
 const SC_UP=[10,20,30,40,50,60,70,80,90,100,150,200,250,300],SC_DN=[-10,-20,-30,-40];
 const tickOf=p=>p<2000?1:p<5000?5:p<20000?10:p<50000?50:p<200000?100:p<500000?500:1000;
 const floorTick=v=>{const t=tickOf(v);return Math.floor(v/t+1e-9)*t};
-let scF={id:null,n:[2,3],basis:'auto',dn:false};
+let scF={id:null,n:[2,3],basis:'auto',dn:false,past:false,pOpen:(()=>{try{return localStorage.getItem('pdash_scprice')==='1'}catch(e){return false}})()};
 function splitQty(q,n){q=Math.max(0,Math.floor(+q||0));const b=Math.floor(q/n),r=q%n;return [...Array(n)].map((_,i)=>b+(i<r?1:0))}
+function scAvg(c){
+  if(c.avgSell)return c.avgSell;const m={};const by={};(c.sales||[]).forEach(s=>{const o=by[s.acct]||(by[s.acct]={q:0,a:0});o.q+=+s.qty||0;o.a+=(+s.qty||0)*(+s.price||0)});
+  for(const k in by)if(by[k].q)m[k]=Math.round(by[k].a/by[k].q);return m;
+}
 function scStats(c){
-  const by={};(c.accts||[]).forEach(a=>{by[a.id]={a,qty:+a.qty||0,sold:0,amt:0}});
-  (c.sales||[]).forEach(s=>{const o=by[s.acct];if(!o)return;o.sold+=+s.qty||0;o.amt+=(+s.qty||0)*(+s.price||0)});
-  const L=Object.values(by);L.forEach(o=>{o.left=Math.max(0,o.qty-o.sold);o.avg=o.sold?o.amt/o.sold:null;o.pl=o.sold?o.amt-o.sold*(+c.price||0):0});
+  const av=scAvg(c),P=+c.price||0;
+  const L=(c.accts||[]).map(a=>{const qty=+a.qty||0,avg=av[a.id]?+av[a.id]:null;return {a,qty,avg,sold:avg?qty:0,amt:avg?avg*qty:0,pl:avg?(avg-P)*qty:0}});
   const qty=sum(L,o=>o.qty),sold=sum(L,o=>o.sold),amt=sum(L,o=>o.amt),pl=sum(L,o=>o.pl);
-  return {L,qty,sold,left:qty-sold,amt,pl,avg:sold?amt/sold:null,done:qty>0&&sold>=qty};
+  return {L,qty,sold,amt,pl,avg:sold?amt/sold:null,done:qty>0&&sold>=qty};
 }
-function scSrc(name){
-  const n=String(name||'').replace(/\s+/g,'');if(!n)return null;
-  const a=(IPOCAL.items||[]).find(x=>x.name.replace(/\s+/g,'')===n);
-  const b=S.ipo.items.find(x=>(x.name||'').replace(/\s+/g,'')===n);
-  if(!a&&!b)return null;
-  return {price:(b&&b.price)||(a&&a.price)||null,band:a&&a.bandHigh?`${won(a.bandLow)}~${won(a.bandHigh)}`:'',listDate:(b&&b.listDate)||(a&&a.listDate)||'',code:(b&&b.code)||(a&&a.code)||'',market:(b&&b.market)||(a&&a.market)||''};
+function ipoKey(n){
+  let x=String(n||'').replace(/\(구\.?[^)]*\)/g,'').replace(/\(주\)|주식회사|㈜/g,'').replace(/\s+/g,'').toUpperCase();
+  const spac=/스팩|기업인수목적|SPAC/.test(x);x=x.replace(/기업인수목적|스팩|SPAC/g,'');
+  const num=(x.match(/\d+/)||[''])[0];x=x.replace(/제?\d+호?/g,'').replace(/[^0-9A-Z가-힣]/g,'');
+  return {k:x+'|'+num+'|'+(spac?'S':''),base:x};
 }
+function scFind(name,code){
+  const pool=[...S.ipo.items.map(x=>({...x,leads:x.leads,_my:1})),...(IPOCAL.items||[])];
+  const cd=String(code||'').trim().toUpperCase();
+  let hit=cd?pool.filter(x=>(x.code||'').toUpperCase()===cd):[];
+  if(!hit.length&&name){const k=ipoKey(name);hit=pool.filter(x=>ipoKey(x.name).k===k.k);
+    if(!hit.length&&k.base.length>=2){const cand=pool.filter(x=>{const b=ipoKey(x.name).base;return b&&(b.includes(k.base)||k.base.includes(b))});const names=[...new Set(cand.map(x=>ipoKey(x.name).k))];if(names.length===1)hit=cand}}
+  if(!hit.length)return null;
+  const g=f=>{for(const x of hit)if(x[f])return x[f];return ''};
+  const a=hit.find(x=>!x._my);
+  return {name:(a&&a.name)||g('name'),price:g('price')||null,band:a&&a.bandHigh?`${won(a.bandLow)}~${won(a.bandHigh)}`:'',listDate:g('listDate'),code:g('code'),market:g('market')};
+}
+function scSimilar(name){
+  const b=ipoKey(name).base;if(!b)return [];const pool=[...new Set([...(IPOCAL.items||[]).map(x=>x.name),...S.ipo.items.map(x=>x.name)].filter(Boolean))];
+  const sc=n=>{const x=ipoKey(n).base;let m=0;for(let i=0;i<Math.min(x.length,b.length);i++){if(x[i]===b[i])m++;else break}return m};
+  return pool.map(n=>[n,sc(n)]).filter(([,v])=>v>=2).sort((p,q)=>q[1]-p[1]).slice(0,3).map(x=>x[0]);
+}
+const scSrc=name=>scFind(name,'');
 function editCalc(id){
   const C=S.ipo.calc,c=id?C.find(x=>x.id===id):null;
   const names=[...new Set([...(IPOCAL.items||[]).map(x=>x.name),...S.ipo.items.map(x=>x.name)].filter(Boolean))];
   const accts=c?c.accts.map(a=>({...a})):(S.ipo.calcAccts.length?S.ipo.calcAccts:['고유','일임','PE']).map(n=>({id:newId(),name:n,qty:''}));
   const fields=[
-    {k:'name',l:'종목명',t:'text',req:1,ic:'flag',list:'dl-scname',ph:'예: 하나에어로',hint:'공모주 목록에 있는 종목이면 공모가·상장일을 자동으로 채워요'},
+    {k:'name',l:'종목명',t:'text',req:1,ic:'flag',list:'dl-scname',ph:'예: 하나에어로',hint:'종목명이나 종목코드 중 하나만 넣어도 공모가·상장일을 자동으로 채워요'},
+    {k:'srcnote',t:'html',html:'<div class="scnote" id="scnote"></div>'},
     {k:'price',l:'공모가 (원)',t:'money',req:1,h:1},{k:'listDate',l:'상장일',t:'date',h:1,opt:1},
     {k:'code',l:'종목코드',t:'text',h:1,opt:1,max:6,ic:'hash'},{k:'market',l:'시장',t:'sel',h:1,o:['코스닥','코스피','코넥스'],opt:1},
     {k:'s1',t:'sec',l:'계좌별 배정 수량',ic:'wallet',d:'계좌명은 다음 종목에도 미리 채워져요'},
@@ -2144,7 +2170,21 @@ function editCalc(id){
     box.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{accts.splice(+b.dataset.rm,1);draw()})};
   openForm({title:c?'매도 종목 수정':'매도 종목 추가',sub:'종목과 계좌별 배정 수량을 넣으면 분할 수량과 매도 단가를 계산해요',icon:'calc',color:'#7c3aed',fields,data:c||{market:''},saveLabel:'저장하기',
     mount:(r,form)=>{root=r;draw();$('#scadd',r).onclick=()=>{accts.push({id:newId(),name:'',qty:''});draw();const ins=r.querySelectorAll('#scacc input[data-k=name]');ins[ins.length-1].focus()};
-      const nm=form.querySelector('[name=name]');nm.addEventListener('change',()=>{const s=scSrc(nm.value);if(!s)return;if(s.price&&!form.querySelector('[name=price]').value)setField(form,'price',s.price);if(s.listDate)setField(form,'listDate',s.listDate);if(s.code)setField(form,'code',s.code);if(s.market)setField(form,'market',s.market);if(!s.price&&s.band)toast('공모가 미확정 · 희망 '+s.band+'원')})},
+      const nm=form.querySelector('[name=name]'),cd=form.querySelector('[name=code]'),note=$('#scnote',r);
+      const fill=(s,keepName)=>{if(!keepName&&s.name&&nm.value!==s.name)setField(form,'name',s.name);if(s.price)setField(form,'price',s.price);if(s.listDate)setField(form,'listDate',s.listDate);if(s.code&&!cd.value)setField(form,'code',s.code);if(s.market)setField(form,'market',s.market);
+        note.className='scnote ok';note.innerHTML=`${ic('ok',13)} 공모주 목록의 <b>${esc(s.name)}</b> 정보로 채웠어요${s.price?'':(s.band?` · 공모가 미확정(희망 ${s.band}원)`:' · 공모가 미확정')}`};
+      const miss=name=>{const sim=scSimilar(name);note.className='scnote warn';note.innerHTML=`공모주 목록에서 찾지 못했어요. 공모가·상장일을 직접 넣어 주세요.${sim.length?` 비슷한 이름: ${sim.map(n=>`<button type="button" class="scqb" data-n="${esc(n)}">${esc(n)}</button>`).join(' ')}`:''}`;
+        note.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{const s=scFind(b.dataset.n,'');if(s)fill(s,true)})};
+      nm.addEventListener('change',()=>{if(!nm.value.trim()){note.innerHTML='';return}const s=scFind(nm.value,cd.value);if(s)fill(s,true);else miss(nm.value)});
+      cd.addEventListener('input',()=>{const v=cd.value.toUpperCase().replace(/[^0-9A-Z]/g,'');if(v!==cd.value)cd.value=v});
+      cd.addEventListener('change',async()=>{const v=cd.value.trim();if(!/^[0-9A-Z]{6}$/.test(v))return;
+        let s=scFind('',v);if(s){fill(s,false);return}
+        note.className='scnote';note.innerHTML='종목코드로 찾는 중…';
+        try{const j=await fetch('/api/quote?codes='+v).then(x=>x.json());const it=j.prices&&j.prices[v];
+          if(it&&it.name){setField(form,'name',it.name);s=scFind(it.name,v);if(s)fill({...s,name:it.name},true);else{miss(it.name);note.innerHTML=`종목명 <b>${esc(it.name)}</b>을(를) 가져왔어요. `+note.innerHTML}}
+          else{note.className='scnote warn';note.innerHTML='이 종목코드는 아직 조회되지 않아요 (보통 상장 당일부터 조회돼요). 종목명을 입력해 주세요.'}}
+        catch(e){note.className='scnote warn';note.innerHTML='종목코드 조회에 실패했어요. 종목명을 입력해 주세요.'}});
+      if(c&&c.code)note.innerHTML='';},
     onSave:v=>{const list=accts.filter(a=>(a.name||'').trim()).map(a=>({id:a.id||newId(),name:a.name.trim(),qty:+a.qty||0}));
       if(!list.length){toast('계좌를 하나 이상 넣어 주세요');return false}
       const o={name:v.name.trim(),price:v.price,listDate:v.listDate||'',code:(v.code||'').toUpperCase(),market:v.market||'',memo:v.memo||'',accts:list};
@@ -2214,20 +2254,36 @@ function editPred(cid,pid){
     onDelete:pr?()=>{c.preds.splice(c.preds.indexOf(pr),1);save('ipo');renderAll();toast('삭제했습니다')}:null});
 }
 function predStats(list){const j=list.map(x=>predJudge(x.pr,x.P)).filter(Boolean);return {n:j.length,ok:j.filter(x=>x.ok).length}}
+function editResult(cid){
+  const c=S.ipo.calc.find(x=>x.id===cid);if(!c)return;const av=scAvg(c),P=+c.price||0;
+  const fields=[...c.accts.map(a=>({k:'a_'+a.id,l:`${a.name} 평균 매도가 (원) · ${won(a.qty)}주`,t:'money',h:1,opt:1,ic:'wallet'})),
+    {k:'rbox',t:'html',html:'<div class="costbox" id="scres"></div>'},
+    {k:'hint',t:'html',html:'<div class="mut" style="font-size:12px">분할로 나눠 팔았다면 HTS의 계좌별 평균 매도가를 넣으세요. 배정 수량을 전부 판 것으로 보고 차익을 계산해요. 아직 안 판 계좌는 비워 두면 돼요.</div>'}];
+  const data={};c.accts.forEach(a=>{if(av[a.id])data['a_'+a.id]=av[a.id]});
+  openForm({title:'매도 결과',sub:`${c.name} · 공모가 ${won(P)}원`,icon:'trend',color:'#e11d48',fields,data,saveLabel:'저장하기',
+    mount:(root,form)=>{const upd=()=>{const v=readForm(form,fields);let tot=0,q=0;c.accts.forEach(a=>{const x=+v['a_'+a.id];if(x){tot+=(x-P)*(+a.qty||0);q+=+a.qty||0}});
+      $('#scres',root).innerHTML=q?`<div><span>매도 수량</span><b>${won(q)}주</b></div><div><span>단순 차익 합계</span><b class="${tot>=0?'pos':'neg'}">${tot>=0?'+':''}${won(tot)}원</b></div>`:'<span class="mut">평균 매도가를 넣으면 차익을 계산해요</span>'};form.addEventListener('input',upd);upd()},
+    onSave:v=>{const m={};c.accts.forEach(a=>{const x=+v['a_'+a.id];if(x)m[a.id]=x});c.avgSell=m;delete c.sales;save('ipo');renderAll();toast('저장했습니다')}});
+}
 function renderSellCalc(){
+  loadIpoCal();
   const C=S.ipo.calc;
-  if(!scF.id||!C.find(x=>x.id===scF.id))scF.id=(C.find(x=>!scStats(x).done)||C[0]||{}).id||null;
+  const isPast=x=>x.listDate&&dday(x.listDate)<0;
+  const upc=C.filter(x=>!isPast(x)).sort((a,b)=>(a.listDate||'9999').localeCompare(b.listDate||'9999')),past=C.filter(isPast).sort((a,b)=>b.listDate.localeCompare(a.listDate));
+  if(!scF.id||!C.find(x=>x.id===scF.id))scF.id=(upc[0]||past[0]||{}).id||null;
   const c=C.find(x=>x.id===scF.id);
   const totPL=sum(C,x=>scStats(x).pl);
   let fillCh=false;C.forEach(x=>{if(predAutoFill(x))fillCh=true});if(fillCh)save('ipo');
   const allPred=predStats(C.flatMap(x=>(x.preds||[]).map(pr=>({pr,P:+x.price||0}))));
-  const listHTML=`<div class="card sclist"><h3><span class="hic" style="--c:#7c3aed">${ic('list',16)}</span>매도 종목 <span class="tag">${C.length}</span><span class="sp"></span><button class="btn p s" data-act="sc-add">${ic('plus',14)} 종목 추가</button></h3>
-    ${C.length?C.map(x=>{const st=scStats(x),dd=x.listDate?dday(x.listDate):null,ps=predStats((x.preds||[]).map(pr=>({pr,P:+x.price||0})));
+  const itemHTML=x=>{const st=scStats(x),dd=x.listDate?dday(x.listDate):null,ps=predStats((x.preds||[]).map(pr=>({pr,P:+x.price||0})));
       const tag=dd==null?'<span class="st" style="background:#f2f4f7;color:#667085">상장일 미정</span>':dd>0?`<span class="st" style="background:#fef0c7;color:#b54708">상장 D-${dd}</span>`:dd===0?'<span class="st" style="background:#ffe4e6;color:#be123c">오늘 상장</span>':'<span class="st" style="background:#f2f4f7;color:#667085">상장 후</span>';
-      return `<div class="scitem${x.id===scF.id?' on':''}" data-act="sc-sel" data-id="${x.id}"><div class="si-t"><b>${esc(x.name)}</b>${tag}</div>
+      return `<div class="scitem${x.id===scF.id?' on':''}${isPast(x)?' past':''}" data-act="sc-sel" data-id="${x.id}"><div class="si-t"><b>${esc(x.name)}</b>${tag}</div>
       <div class="si-s mut">공모가 ${won(x.price)}원${x.listDate?' · 상장 '+md(x.listDate):''} · ${won(st.qty)}주</div>
-      <div class="si-f">${ps.n?`<span class="mut">예상 적중 <b>${ps.ok}/${ps.n}</b></span>`:(x.preds||[]).length?'<span class="mut">예상 결과 대기</span>':'<span></span>'}${st.sold?`<b class="${st.pl>=0?'pos':'neg'}">${st.pl>=0?'+':''}${won(st.pl)}원</b>`:''}</div></div>`}).join('')
-      +`<div class="scall mut">${allPred.n?`예상 적중률 <b>${Math.round(allPred.ok/allPred.n*100)}%</b> (${allPred.ok}/${allPred.n}) · `:''}실현 차익 <b class="${totPL>=0?'pos':'neg'}">${totPL>=0?'+':''}${won(totPL)}원</b></div>`
+      <div class="si-f">${ps.n?`<span class="mut">예상 ${ps.ok?'<b class="pos">적중</b>':'빗나감'}</span>`:(x.preds||[]).length?'<span class="mut">예상 결과 대기</span>':'<span></span>'}${st.sold?`<b class="${st.pl>=0?'pos':'neg'}">${st.pl>=0?'+':''}${won(st.pl)}원</b>`:''}</div></div>`};
+  const listHTML=`<div class="card sclist"><h3><span class="hic" style="--c:#7c3aed">${ic('list',16)}</span>매도 종목 <span class="tag">${C.length}</span><span class="sp"></span><button class="btn p s" data-act="sc-add">${ic('plus',14)} 종목 추가</button></h3>
+    ${C.length?`${upc.map(itemHTML).join('')||'<div class="mut" style="font-size:12.5px;padding:10px 2px">상장 예정 종목이 없어요</div>'}
+      ${past.length?`<button class="scpast-t" data-act="sc-past">${ic('chev',13)} 지난 종목 <b>${past.length}</b><span class="sp"></span>${scF.past?'접기':'펼치기'}</button>${scF.past?past.map(itemHTML).join(''):''}`:''}
+      <div class="scall mut">${allPred.n?`예상 적중률 <b>${Math.round(allPred.ok/allPred.n*100)}%</b> (${allPred.ok}/${allPred.n}) · `:''}실현 차익 <b class="${totPL>=0?'pos':'neg'}">${totPL>=0?'+':''}${won(totPL)}원</b></div>`
       :'<div class="empty">종목을 추가하면 계좌별 분할 수량과<br>공모가 대비 매도 단가를 계산해 드려요</div>'}</div>`;
   if(!c){$('#page').innerHTML=`<div class="scwrap">${listHTML}<div class="card lg-empty"><div class="lge-ic" style="background:#f3e8ff;color:#7c3aed">${ic('calc',32)}</div><h3 style="justify-content:center">매도할 공모주를 추가해 보세요</h3><p class="mut">종목명과 계좌별 배정 수량만 넣으면<br>계좌별 2·3분할 수량과 공모가 대비 매도 단가표가 자동으로 나와요.</p><button class="btn p" data-act="sc-add">${ic('plus',16)} 종목 추가</button></div></div>`;return}
   const st=scStats(c),P=+c.price||0;
@@ -2240,22 +2296,21 @@ function renderSellCalc(){
   const curPct=cur&&P?(cur/P-1)*100:null;
   const ns=scF.n;
   const splitHead=ns.map(n=>`<th class="num sc-n" colspan="1">${n}분할</th>`).join('');
-  const rowsAcc=st.L.map(o=>`<tr><td><b>${esc(o.a.name)}</b></td><td class="num"><b>${won(o.qty)}</b></td>${ns.map(n=>`<td class="num sc-sp">${splitQty(base(o),n).map((x,i)=>`<span class="sq" data-act="sc-sell" data-acct="${o.a.id}" data-q="${x}" title="${i+1}차 ${x}주 매도 입력">${won(x)}</span>`).join('<i>/</i>')}</td>`).join('')}</tr>`).join('');
+  const rowsAcc=st.L.map(o=>`<tr><td><b>${esc(o.a.name)}</b></td><td class="num"><b>${won(o.qty)}</b></td>${ns.map(n=>`<td class="num sc-sp">${splitQty(base(o),n).map((x,i)=>`<span class="sq">${won(x)}</span>`).join('<i>/</i>')}</td>`).join('')}</tr>`).join('');
   const tot=ns.map(n=>{const parts=[...Array(n)].map((_,i)=>sum(st.L,o=>splitQty(base(o),n)[i]));return `<td class="num sc-sp"><b>${parts.map(won).join('<i>/</i>')}</b></td>`}).join('');
   const pr=pct=>floorTick(P*(1+pct/100));
-  const nearest=curPct==null?null:[...SC_UP,...SC_DN].reduce((b,x)=>Math.abs(x-curPct)<Math.abs(b-curPct)?x:b,SC_UP[0]);
-  const lineRow=pct=>{const p=pr(pct);return `<tr class="${pct===nearest?'near':''}${pct===100?' brk':''}${pct===predRow?' pred':''}"><td><span class="scp ${pct>0?'up':'dn'}">${pct>0?'+':''}${pct}%</span>${pct===predRow?' <span class="pdtag">🎯 예상 고가</span>':''}${pct===nearest?' <span class="pdtag cur">현재가</span>':''}</td><td class="num"><b class="scprice" data-act="sc-sell" data-price="${p}" title="이 단가로 매도 입력">${won(p)}</b><div class="mut" style="font-size:10.5px">호가 ${won(tickOf(p))}원</div></td>${st.L.map(o=>`<td class="num ${pct>0?'pos':'neg'}">${base(o)?(pct>0?'+':'')+won((p-P)*base(o)):'<span class="mut">-</span>'}</td>`).join('')}<td class="num ${pct>0?'pos':'neg'}"><b>${(pct>0?'+':'')+won((p-P)*sum(st.L,base))}</b></td></tr>`};
-  const sales=(c.sales||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const nearest=curPct==null?null:(()=>{const n=[...SC_UP,...SC_DN].reduce((b,x)=>Math.abs(x-curPct)<Math.abs(b-curPct)?x:b,SC_UP[0]);return Math.abs(n-curPct)<=(n>100?25:5)?n:null})();
+  const lineRow=pct=>{const p=pr(pct);return `<tr class="${pct===nearest?'near':''}${pct===100?' brk':''}${pct===predRow?' pred':''}"><td><span class="scp ${pct>0?'up':'dn'}">${pct>0?'+':''}${pct}%</span>${pct===predRow?' <span class="pdtag">🎯 예상 고가</span>':''}${pct===nearest?' <span class="pdtag cur">현재가</span>':''}</td><td class="num"><b class="scprice">${won(p)}</b><div class="mut" style="font-size:10.5px">호가 ${won(tickOf(p))}원</div></td>${st.L.map(o=>`<td class="num ${pct>0?'pos':'neg'}">${base(o)?(pct>0?'+':'')+won((p-P)*base(o)):'<span class="mut">-</span>'}</td>`).join('')}<td class="num ${pct>0?'pos':'neg'}"><b>${(pct>0?'+':'')+won((p-P)*sum(st.L,base))}</b></td></tr>`};
   const an=id=>(c.accts.find(a=>a.id===id)||{}).name||'?';
   $('#page').innerHTML=`<div class="scwrap">${listHTML}<div class="scmain">
   <div class="card schead"><div class="sh-t"><div><div class="sh-n">${esc(c.name)} ${c.market?`<span class="tag">${esc(c.market)}</span>`:''}${c.code?` <span class="mut" style="font-size:13px">${esc(c.code)}</span>`:''}</div>
     <div class="mut" style="font-size:13px">${c.listDate?`상장일 ${mdw(c.listDate)}${dday(c.listDate)>0?' · D-'+dday(c.listDate):dday(c.listDate)===0?' · 오늘 상장':''}`:'상장일 미입력'}${c.memo?' · '+esc(c.memo):''}</div></div>
-    <span class="sp"></span><button class="btn s ghost" data-act="sc-edit" data-id="${c.id}">${ic('edit',14)} 종목 수정</button><button class="btn p s" data-act="sc-sell">${ic('plus',14)} 매도 기록</button></div>
+    <span class="sp"></span><button class="btn s ghost" data-act="sc-edit" data-id="${c.id}">${ic('edit',14)} 종목 수정</button><button class="btn p s" data-act="sc-res">${ic('trend',14)} 매도 결과</button></div>
     <div class="kpis sckpi">
       <div class="kpi"><div class="l">공모가</div><div class="v">${won(P)}<small>원</small></div><div class="s">${cur?`현재가 <b class="${curPct>=0?'pos':'neg'}">${won(cur)}원 (${curPct>=0?'+':''}${curPct.toFixed(1)}%)</b>`:'호가 단위 '+won(tickOf(P))+'원'}</div></div>
       <div class="kpi"><div class="l">총 배정</div><div class="v">${won(st.qty)}<small>주</small></div><div class="s">${st.L.length}개 계좌 · 공모금액 ${short(st.qty*P)}원</div></div>
       <div class="kpi click" data-act="${todayPred?'sc-pred':'sc-pred-add'}" data-id="${todayPred?todayPred.id:''}"><div class="l">상장일 예상 고가</div>${todayPred?`<div class="v">${won(todayPred.high)}<small>원</small></div><div class="s"><b class="pos">${predPct>=0?'+':''}${predPct.toFixed(1)}%</b>${q&&q.high?` · 현재 고가 ${won(q.high)}원`:todayPred.actual?` · 실제 ${won(todayPred.actual)}원`:''}</div>`:`<div class="v" style="color:var(--mut);font-size:16px">아직 없음</div><div class="s">${ic('plus',12)} 상장일 예상 적기</div>`}</div>
-      <div class="kpi"><div class="l">실현 차익 (단순)</div><div class="v ${st.pl>=0?'pos':'neg'}">${st.pl>=0?'+':''}${short(st.pl)}<small>원</small></div><div class="s">${st.sold?`평균 매도가 공모가 대비 ${((st.avg/P-1)*100).toFixed(1)}%`:'수수료·세금 제외 전'}</div></div>
+      <div class="kpi"><div class="l">실현 차익 (단순)</div><div class="v ${st.pl>=0?'pos':'neg'}">${st.pl>=0?'+':''}${short(st.pl)}<small>원</small></div><div class="s">${st.sold?`평균 매도가 공모가 대비 ${((st.avg/P-1)*100).toFixed(1)}%`:'매도 결과를 넣으면 계산해요'}</div></div>
     </div></div>
   <div class="card"><h3><span class="hic" style="--c:#2563eb">${ic('layers',16)}</span>계좌별 분할 수량<span class="sp"></span>
     <div class="seg sm">${[2,3,4,5].map(n=>`<button data-act="sc-n" data-v="${n}" class="${ns.includes(n)?'on':''}">${n}분할</button>`).join('')}</div>
@@ -2263,12 +2318,12 @@ function renderSellCalc(){
     <div class="tw"><table class="sctbl"><thead><tr><th>계좌</th><th class="num">배정</th>${splitHead}</tr></thead><tbody>${rowsAcc}</tbody>
     <tfoot><tr><td>합계</td><td class="num">${won(st.qty)}</td>${tot}</tr></tfoot></table></div>
     <div class="mut" style="font-size:11.5px;margin-top:6px">배정 수량 기준 · 나누어떨어지지 않으면 앞 차수에 1주씩 더 넣었어요.</div></div>
-  <div class="card"><h3><span class="hic" style="--c:#e11d48">${ic('trend',16)}</span>공모가 대비 매도 단가<span class="mut" style="font-size:12px;font-weight:400">· 호가 단위로 내림 · 배정 수량 전량 매도 시 단순 차익</span></h3>
-    <div class="tw"><table class="sctbl scprice-t"><thead><tr><th>공모가 대비</th><th class="num">매도 단가</th>${st.L.map(o=>`<th class="num">${esc(o.a.name)} <span class="mut" style="font-weight:400">${won(base(o))}주</span></th>`).join('')}<th class="num">합계 차익</th></tr></thead>
+  <div class="card scpcard${scF.pOpen?' open':''}"><h3 class="sc-ph" data-act="sc-ptoggle"><span class="car">${ic('chev',14)}</span><span class="hic" style="--c:#e11d48">${ic('trend',16)}</span>공모가 대비 매도 단가${scF.pOpen?`<span class="mut" style="font-size:12px;font-weight:400">· 호가 단위로 내림 · 배정 수량 전량 매도 시 단순 차익</span>`:`<span class="scsum1">${todayPred?`🎯 예상 고가 <b>${won(todayPred.high)}원</b> (${predPct>=0?'+':''}${predPct.toFixed(0)}%)`:''}${todayPred&&cur?' · ':''}${cur?`현재가 <b>${won(cur)}원</b> (${curPct>=0?'+':''}${curPct.toFixed(0)}%)`:''}${!todayPred&&!cur?`+50% <b>${won(pr(50))}</b> · +100% <b>${won(pr(100))}</b>`:''}</span>`}<span class="sp"></span><span class="mut" style="font-size:12px;font-weight:500">${scF.pOpen?'접기':'펼치기'}</span></h3>
+    ${scF.pOpen?`<div class="tw"><table class="sctbl scprice-t"><thead><tr><th>공모가 대비</th><th class="num">매도 단가</th>${st.L.map(o=>`<th class="num">${esc(o.a.name)} <span class="mut" style="font-weight:400">${won(base(o))}주</span></th>`).join('')}<th class="num">합계 차익</th></tr></thead>
     <tbody>${SC_UP.map(lineRow).join('')}</tbody>
     <tbody class="dn${scF.dn?'':' hide'}">${SC_DN.map(lineRow).join('')}</tbody></table></div>
     <button class="btn s ghost" data-act="sc-dn" style="margin-top:8px">${ic(scF.dn?'eyeoff':'eye',14)} 하락 구간 (-10% ~ -40%) ${scF.dn?'접기':'보기'}</button>
-    ${nearest!=null?`<span class="mut" style="font-size:11.5px;margin-left:8px">현재가와 가장 가까운 줄을 표시했어요</span>`:''}</div>
+    ${nearest!=null?`<span class="mut" style="font-size:11.5px;margin-left:8px">현재가와 가장 가까운 줄을 표시했어요</span>`:''}`:''}</div>
   <div class="card"><h3><span class="hic" style="--c:#d97706">${ic('flag',16)}</span>상장일 고가 예상 <span class="tag">${preds.length}건</span>${(()=>{const ps=predStats(preds.map(pr=>({pr,P})));return ps.n?`<span class="tag" style="background:#e3f6ee;color:#067647">적중 ${ps.ok}/${ps.n}</span>`:''})()}<span class="sp"></span>${preds.length?'':`<button class="btn s p" data-act="sc-pred-add">${ic('plus',13)} 상장일 예상 적기</button>`}</h3>
     ${preds.length?`<div class="preds">${preds.map(pr=>{const j=predJudge(pr,P),hp=P?(pr.high/P-1)*100:0,ap=pr.actual&&P?(pr.actual/P-1)*100:null,live=!pr.actual&&listToday&&q&&q.high;
       return `<div class="pdc ${j?j.cls:''}" data-act="sc-pred" data-id="${pr.id}"><div class="pd-h"><b>${mdw(pr.date)}</b>${j?`<span class="pj ${j.cls}">${j.txt}</span>`:live?'<span class="pj wait">장중</span>':'<span class="pj wait">결과 대기</span>'}</div>
@@ -2276,14 +2331,15 @@ function renderSellCalc(){
       ${pr.comment?`<div class="pd-c">💭 ${esc(pr.comment)}</div>`:''}${pr.review?`<div class="pd-c rv">📝 ${esc(pr.review)}</div>`:''}</div>`}).join('')}</div>
     <div class="mut" style="font-size:11.5px;margin-top:8px">상장일 실제 고가와 ±10% 이내면 ‘적중’이에요. 종목코드가 있으면 상장일 장 마감(15:30) 후 사이트를 열 때 실제 고가가 자동으로 채워지고, 아니면 카드를 눌러 직접 넣을 수 있어요.</div>`
     :'<div class="empty">상장일 장 시작 전에 예상 고가와 코멘트를 적어 두면,<br>장 마감 후 실제 고가와 비교해서 맞았는지 보여 드려요</div>'}</div>
-  <div class="card"><h3><span class="hic" style="--c:#0d9488">${ic('list',16)}</span>매도 기록 <span class="tag">${sales.length}건</span><span class="sp"></span><button class="btn s" data-act="sc-sell">${ic('plus',13)} 매도 기록</button></h3>
-    ${sales.length?`<div class="tw"><table class="sctbl"><thead><tr><th>매도일</th><th>계좌</th><th class="num">수량</th><th class="num">단가</th><th class="num">공모가 대비</th><th class="num">매도 금액</th><th class="num">단순 차익</th><th class="hm">메모</th></tr></thead><tbody>
-    ${sales.map(s=>{const pc=(s.price/P-1)*100,pl=(s.price-P)*s.qty;return `<tr class="click" data-act="sc-sale" data-id="${s.id}"><td>${mdw(s.date)}</td><td><b>${esc(an(s.acct))}</b></td><td class="num">${won(s.qty)}</td><td class="num">${won(s.price)}</td><td class="num ${pc>=0?'pos':'neg'}">${pc>=0?'+':''}${pc.toFixed(1)}%</td><td class="num">${won(s.qty*s.price)}</td><td class="num ${pl>=0?'pos':'neg'}"><b>${pl>=0?'+':''}${won(pl)}</b></td><td class="hm"><span class="mut">${esc(s.memo||'')}</span></td></tr>`}).join('')}</tbody>
-    <tfoot>${st.L.filter(o=>o.sold).map(o=>`<tr><td></td><td>${esc(o.a.name)} 소계</td><td class="num">${won(o.sold)}</td><td class="num">평균 ${won(Math.round(o.avg))}</td><td class="num">${((o.avg/P-1)*100).toFixed(1)}%</td><td class="num">${won(o.amt)}</td><td class="num ${o.pl>=0?'pos':'neg'}"><b>${o.pl>=0?'+':''}${won(o.pl)}</b></td><td class="hm"></td></tr>`).join('')}</tfoot></table></div>`
-    :'<div class="empty">매도한 내역을 남기고 싶을 때만 계좌·수량·단가를 넣으면 실현 차익을 계산해요</div>'}</div>
+  <div class="card"><h3><span class="hic" style="--c:#0d9488">${ic('list',16)}</span>매도 결과 <span class="mut" style="font-size:12px;font-weight:400">· 계좌별 평균 매도가 · 배정 수량 전량 기준</span><span class="sp"></span><button class="btn s" data-act="sc-res">${ic('edit',13)} ${st.sold?'수정':'입력'}</button></h3>
+    ${st.sold?`<div class="tw"><table class="sctbl"><thead><tr><th>계좌</th><th class="num">배정</th><th class="num">평균 매도가</th><th class="num">공모가 대비</th><th class="num">매도 금액</th><th class="num">단순 차익</th></tr></thead><tbody>
+    ${st.L.map(o=>`<tr class="click" data-act="sc-res"><td><b>${esc(o.a.name)}</b></td><td class="num">${won(o.qty)}</td>${o.avg?`<td class="num">${won(o.avg)}</td><td class="num ${o.avg>=P?'pos':'neg'}">${o.avg>=P?'+':''}${((o.avg/P-1)*100).toFixed(1)}%</td><td class="num">${won(o.amt)}</td><td class="num ${o.pl>=0?'pos':'neg'}"><b>${o.pl>=0?'+':''}${won(o.pl)}</b></td>`:'<td class="num mut" colspan="4">아직 입력 안 함</td>'}</tr>`).join('')}</tbody>
+    <tfoot><tr><td>합계</td><td class="num">${won(st.sold)}</td><td class="num">${st.avg?'평균 '+won(Math.round(st.avg)):''}</td><td class="num">${st.avg?((st.avg/P-1)*100).toFixed(1)+'%':''}</td><td class="num">${won(st.amt)}</td><td class="num ${st.pl>=0?'pos':'neg'}"><b>${st.pl>=0?'+':''}${won(st.pl)}</b></td></tr></tfoot></table></div>`
+    :'<div class="empty">다 팔고 나서 계좌별 평균 매도가만 넣으면 단순 차익을 계산해요</div>'}</div>
   </div></div>`;
   if(c.code&&!QUOTES[c.code])refreshQuotes();
 }
+
 
 /* ================= 백업 ================= */
 function openBackup(){
@@ -2600,7 +2656,7 @@ function renderAll(fromSnap){
   $('#avatar').textContent=(st.name||'나').slice(-2);$('#myname').textContent=(st.name||'')+'님';
   $('#calbtn').innerHTML=ic('cal');renderBell();
   const P=PAGES.find(p=>p[0]===curTab);
-  const SUB={goals:'주간·월간·연간 목표를 세우고 진행률을 관리해요.',schedule:'일정과 할 일을 한눈에 관리해요.',assets:'계좌·자산·부채와 고정지출을 정리해요.',ledger:'은행·카드 거래내역을 올리면 지출을 자동으로 분류하고 통계를 보여줘요.',ipo:'공모주 청약부터 배정·매도 손익까지 기록해요.',sellcalc:'계좌별 분할 매도 수량과 공모가 대비 매도 단가를 계산하고 매도 기록을 남겨요.',stats:'꾸준함과 성과를 숫자로 돌아봐요.',settings:'이름과 문구, 로그인 비밀번호, 표시 옵션을 바꿀 수 있어요.',life:'생애 단계별 목표로 인생의 큰 그림을 그려요.'};
+  const SUB={goals:'주간·월간·연간 목표를 세우고 진행률을 관리해요.',schedule:'일정과 할 일을 한눈에 관리해요.',assets:'계좌·자산·부채와 고정지출을 정리해요.',ledger:'은행·카드 거래내역을 올리면 지출을 자동으로 분류하고 통계를 보여줘요.',ipo:'공모주 청약부터 배정·매도 손익까지 기록해요.',sellcalc:'계좌별 분할 매도 수량과 공모가 대비 매도 단가를 계산하고, 상장일 고가 예상과 매도 결과를 남겨요.',stats:'꾸준함과 성과를 숫자로 돌아봐요.',settings:'이름과 문구, 로그인 비밀번호, 표시 옵션을 바꿀 수 있어요.',life:'생애 단계별 목표로 인생의 큰 그림을 그려요.'};
   $('#tbl').innerHTML=curTab==='home'?`<h1>${esc(st.name)}님, 오늘도 힘내세요! 💪</h1><p>${esc(st.greet)}</p>`:`<h1>${P[1]}</h1><p>${SUB[curTab]}</p>`;
   $('#dl-broker').innerHTML=[...new Set([...S.ipo.brokers.map(b=>b.name),...BROKERS])].map(b=>`<option value="${esc(b)}">`).join('');
   $('#dl-inst-bank').innerHTML=[...new Set([...S.finance.accounts.filter(a=>acctKind(a)==='bank').map(a=>a.inst).filter(Boolean),...BANKS])].map(b=>`<option value="${esc(b)}">`).join('');
@@ -2716,6 +2772,9 @@ document.addEventListener('click',e=>{
     case 'sc-sell':editSale(scF.id,null,{acct:el.dataset.acct,qty:el.dataset.q?+el.dataset.q:'',price:el.dataset.price?+el.dataset.price:''});break;
     case 'sc-sale':editSale(scF.id,el.dataset.id);break;
     case 'sc-pred-add':editPred(scF.id);break;
+    case 'sc-res':editResult(scF.id);break;
+    case 'sc-past':scF.past=!scF.past;renderAll();break;
+    case 'sc-ptoggle':scF.pOpen=!scF.pOpen;try{localStorage.setItem('pdash_scprice',scF.pOpen?'1':'0')}catch(err){}renderAll();break;
     case 'sc-pred':editPred(scF.id,el.dataset.id||null);break;
     case 'up-pick':{const f=$('#upf');f&&f.click();break}
     case 'lg-mode':lgF.mode=el.dataset.v;if(lgF.mode==='year'&&lgF.ym)lgF.y=+lgF.ym.slice(0,4);renderAll();break;
