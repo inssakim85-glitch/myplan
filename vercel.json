@@ -37,6 +37,12 @@
     },
     "api/search.js": {
       "maxDuration": 10
+    },
+    "api/ipohist.js": {
+      "maxDuration": 15
+    },
+    "api/ipodetail.js": {
+      "maxDuration": 40
     }
   }
 }

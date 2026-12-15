@@ -557,6 +557,10 @@ html.m .scwrap,html.t .scwrap{grid-template-columns:1fr}html.m .sclist{position:
 .scpast-t{display:flex;align-items:center;gap:6px;width:100%;border:0;background:#f5f6fa;border-radius:10px;padding:8px 11px;margin-top:10px;font-family:inherit;font-size:12.5px;color:#4a5468;cursor:pointer}.scpast-t .sp{flex:1}
 .scitem.past{opacity:.85;background:#fbfbfd}
 .scnote{font-size:12px;margin-top:-6px;line-height:1.7}.scnote:empty{display:none}.scnote.ok{color:#067647}.scnote.warn{color:#b54708}.scnote .scqb{margin:2px 2px}
+
+.scrow2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:stretch;margin-bottom:16px}.scrow2>.card{margin-bottom:0}
+.scpredc .preds{grid-template-columns:1fr}
+html.m .scrow2,html.t .scrow2{grid-template-columns:1fr}
 </style>
 </head>
 <body>
@@ -2312,25 +2316,27 @@ function renderSellCalc(){
       <div class="kpi click" data-act="${todayPred?'sc-pred':'sc-pred-add'}" data-id="${todayPred?todayPred.id:''}"><div class="l">상장일 예상 고가</div>${todayPred?`<div class="v">${won(todayPred.high)}<small>원</small></div><div class="s"><b class="pos">${predPct>=0?'+':''}${predPct.toFixed(1)}%</b>${q&&q.high?` · 현재 고가 ${won(q.high)}원`:todayPred.actual?` · 실제 ${won(todayPred.actual)}원`:''}</div>`:`<div class="v" style="color:var(--mut);font-size:16px">아직 없음</div><div class="s">${ic('plus',12)} 상장일 예상 적기</div>`}</div>
       <div class="kpi"><div class="l">실현 차익 (단순)</div><div class="v ${st.pl>=0?'pos':'neg'}">${st.pl>=0?'+':''}${short(st.pl)}<small>원</small></div><div class="s">${st.sold?`평균 매도가 공모가 대비 ${((st.avg/P-1)*100).toFixed(1)}%`:'매도 결과를 넣으면 계산해요'}</div></div>
     </div></div>
-  <div class="card"><h3><span class="hic" style="--c:#2563eb">${ic('layers',16)}</span>계좌별 분할 수량<span class="sp"></span>
+  <div class="scrow2">
+  <div class="card scsplitc"><h3><span class="hic" style="--c:#2563eb">${ic('layers',16)}</span>계좌별 분할 수량<span class="sp"></span>
     <div class="seg sm">${[2,3,4,5].map(n=>`<button data-act="sc-n" data-v="${n}" class="${ns.includes(n)?'on':''}">${n}분할</button>`).join('')}</div>
 </h3>
     <div class="tw"><table class="sctbl"><thead><tr><th>계좌</th><th class="num">배정</th>${splitHead}</tr></thead><tbody>${rowsAcc}</tbody>
     <tfoot><tr><td>합계</td><td class="num">${won(st.qty)}</td>${tot}</tr></tfoot></table></div>
     <div class="mut" style="font-size:11.5px;margin-top:6px">배정 수량 기준 · 나누어떨어지지 않으면 앞 차수에 1주씩 더 넣었어요.</div></div>
-  <div class="card scpcard${scF.pOpen?' open':''}"><h3 class="sc-ph" data-act="sc-ptoggle"><span class="car">${ic('chev',14)}</span><span class="hic" style="--c:#e11d48">${ic('trend',16)}</span>공모가 대비 매도 단가${scF.pOpen?`<span class="mut" style="font-size:12px;font-weight:400">· 호가 단위로 내림 · 배정 수량 전량 매도 시 단순 차익</span>`:`<span class="scsum1">${todayPred?`🎯 예상 고가 <b>${won(todayPred.high)}원</b> (${predPct>=0?'+':''}${predPct.toFixed(0)}%)`:''}${todayPred&&cur?' · ':''}${cur?`현재가 <b>${won(cur)}원</b> (${curPct>=0?'+':''}${curPct.toFixed(0)}%)`:''}${!todayPred&&!cur?`+50% <b>${won(pr(50))}</b> · +100% <b>${won(pr(100))}</b>`:''}</span>`}<span class="sp"></span><span class="mut" style="font-size:12px;font-weight:500">${scF.pOpen?'접기':'펼치기'}</span></h3>
-    ${scF.pOpen?`<div class="tw"><table class="sctbl scprice-t"><thead><tr><th>공모가 대비</th><th class="num">매도 단가</th>${st.L.map(o=>`<th class="num">${esc(o.a.name)} <span class="mut" style="font-weight:400">${won(base(o))}주</span></th>`).join('')}<th class="num">합계 차익</th></tr></thead>
-    <tbody>${SC_UP.map(lineRow).join('')}</tbody>
-    <tbody class="dn${scF.dn?'':' hide'}">${SC_DN.map(lineRow).join('')}</tbody></table></div>
-    <button class="btn s ghost" data-act="sc-dn" style="margin-top:8px">${ic(scF.dn?'eyeoff':'eye',14)} 하락 구간 (-10% ~ -40%) ${scF.dn?'접기':'보기'}</button>
-    ${nearest!=null?`<span class="mut" style="font-size:11.5px;margin-left:8px">현재가와 가장 가까운 줄을 표시했어요</span>`:''}`:''}</div>
-  <div class="card"><h3><span class="hic" style="--c:#d97706">${ic('flag',16)}</span>상장일 고가 예상 <span class="tag">${preds.length}건</span>${(()=>{const ps=predStats(preds.map(pr=>({pr,P})));return ps.n?`<span class="tag" style="background:#e3f6ee;color:#067647">적중 ${ps.ok}/${ps.n}</span>`:''})()}<span class="sp"></span>${preds.length?'':`<button class="btn s p" data-act="sc-pred-add">${ic('plus',13)} 상장일 예상 적기</button>`}</h3>
+  <div class="card scpredc"><h3><span class="hic" style="--c:#d97706">${ic('flag',16)}</span>상장일 고가 예상 <span class="tag">${preds.length}건</span>${(()=>{const ps=predStats(preds.map(pr=>({pr,P})));return ps.n?`<span class="tag" style="background:#e3f6ee;color:#067647">적중 ${ps.ok}/${ps.n}</span>`:''})()}<span class="sp"></span>${preds.length?'':`<button class="btn s p" data-act="sc-pred-add">${ic('plus',13)} 상장일 예상 적기</button>`}</h3>
     ${preds.length?`<div class="preds">${preds.map(pr=>{const j=predJudge(pr,P),hp=P?(pr.high/P-1)*100:0,ap=pr.actual&&P?(pr.actual/P-1)*100:null,live=!pr.actual&&listToday&&q&&q.high;
       return `<div class="pdc ${j?j.cls:''}" data-act="sc-pred" data-id="${pr.id}"><div class="pd-h"><b>${mdw(pr.date)}</b>${j?`<span class="pj ${j.cls}">${j.txt}</span>`:live?'<span class="pj wait">장중</span>':'<span class="pj wait">결과 대기</span>'}</div>
       <div class="pd-n"><div><span>예상 고가</span><b>${won(pr.high)}원</b><em>${hp>=0?'+':''}${hp.toFixed(1)}%</em></div><div><span>실제 고가${pr.auto&&!pr.manual?' <i class="mut">자동</i>':''}</span>${pr.actual?`<b>${won(pr.actual)}원</b><em>${ap>=0?'+':''}${ap.toFixed(1)}%</em>`:live?`<b class="mut">${won(q.high)}원</b><em>현재까지</em>`:'<b class="mut">-</b>'}</div>${j?`<div><span>차이</span><b>${j.diff>0?'+':''}${j.diff.toFixed(1)}%</b><em>${j.pp!=null?(j.pp>0?'+':'')+j.pp.toFixed(0)+'%p':''}</em></div>`:''}</div>
       ${pr.comment?`<div class="pd-c">💭 ${esc(pr.comment)}</div>`:''}${pr.review?`<div class="pd-c rv">📝 ${esc(pr.review)}</div>`:''}</div>`}).join('')}</div>
     <div class="mut" style="font-size:11.5px;margin-top:8px">상장일 실제 고가와 ±10% 이내면 ‘적중’이에요. 종목코드가 있으면 상장일 장 마감(15:30) 후 사이트를 열 때 실제 고가가 자동으로 채워지고, 아니면 카드를 눌러 직접 넣을 수 있어요.</div>`
     :'<div class="empty">상장일 장 시작 전에 예상 고가와 코멘트를 적어 두면,<br>장 마감 후 실제 고가와 비교해서 맞았는지 보여 드려요</div>'}</div>
+  </div>
+  <div class="card scpcard${scF.pOpen?' open':''}"><h3 class="sc-ph" data-act="sc-ptoggle"><span class="car">${ic('chev',14)}</span><span class="hic" style="--c:#e11d48">${ic('trend',16)}</span>공모가 대비 매도 단가${scF.pOpen?`<span class="mut" style="font-size:12px;font-weight:400">· 호가 단위로 내림 · 배정 수량 전량 매도 시 단순 차익</span>`:`<span class="scsum1">${todayPred?`🎯 예상 고가 <b>${won(todayPred.high)}원</b> (${predPct>=0?'+':''}${predPct.toFixed(0)}%)`:''}${todayPred&&cur?' · ':''}${cur?`현재가 <b>${won(cur)}원</b> (${curPct>=0?'+':''}${curPct.toFixed(0)}%)`:''}${!todayPred&&!cur?`+50% <b>${won(pr(50))}</b> · +100% <b>${won(pr(100))}</b>`:''}</span>`}<span class="sp"></span><span class="mut" style="font-size:12px;font-weight:500">${scF.pOpen?'접기':'펼치기'}</span></h3>
+    ${scF.pOpen?`<div class="tw"><table class="sctbl scprice-t"><thead><tr><th>공모가 대비</th><th class="num">매도 단가</th>${st.L.map(o=>`<th class="num">${esc(o.a.name)} <span class="mut" style="font-weight:400">${won(base(o))}주</span></th>`).join('')}<th class="num">합계 차익</th></tr></thead>
+    <tbody>${SC_UP.map(lineRow).join('')}</tbody>
+    <tbody class="dn${scF.dn?'':' hide'}">${SC_DN.map(lineRow).join('')}</tbody></table></div>
+    <button class="btn s ghost" data-act="sc-dn" style="margin-top:8px">${ic(scF.dn?'eyeoff':'eye',14)} 하락 구간 (-10% ~ -40%) ${scF.dn?'접기':'보기'}</button>
+    ${nearest!=null?`<span class="mut" style="font-size:11.5px;margin-left:8px">현재가와 가장 가까운 줄을 표시했어요</span>`:''}`:''}</div>
   <div class="card"><h3><span class="hic" style="--c:#0d9488">${ic('list',16)}</span>매도 결과 <span class="mut" style="font-size:12px;font-weight:400">· 계좌별 평균 매도가 · 배정 수량 전량 기준</span><span class="sp"></span><button class="btn s" data-act="sc-res">${ic('edit',13)} ${st.sold?'수정':'입력'}</button></h3>
     ${st.sold?`<div class="tw"><table class="sctbl"><thead><tr><th>계좌</th><th class="num">배정</th><th class="num">평균 매도가</th><th class="num">공모가 대비</th><th class="num">매도 금액</th><th class="num">단순 차익</th></tr></thead><tbody>
     ${st.L.map(o=>`<tr class="click" data-act="sc-res"><td><b>${esc(o.a.name)}</b></td><td class="num">${won(o.qty)}</td>${o.avg?`<td class="num">${won(o.avg)}</td><td class="num ${o.avg>=P?'pos':'neg'}">${o.avg>=P?'+':''}${((o.avg/P-1)*100).toFixed(1)}%</td><td class="num">${won(o.amt)}</td><td class="num ${o.pl>=0?'pos':'neg'}"><b>${o.pl>=0?'+':''}${won(o.pl)}</b></td>`:'<td class="num mut" colspan="4">아직 입력 안 함</td>'}</tr>`).join('')}</tbody>
