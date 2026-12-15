@@ -98,6 +98,7 @@ export function parseDetail38(html) {
   const instC = g(/기관경쟁률\s+([\d,.]+)\s*:\s*1/);
   const subC = g(/청약경쟁률\s+([\d,.]+)\s*:\s*1/);
   return {
+    name: g(/종목명\s+(.+?)\s+진행상황/),
     code: g(/종목코드\s+([0-9A-Z]{6})/),
     market: (g(/시장구분\s+(코스닥|유가증권|거래소|코넥스|코스피)/) || '').replace(/유가증권|거래소/, '코스피') || null,
     industry: g(/업종\s+(.+?)\s+대표자/),
@@ -176,20 +177,18 @@ const lineNums = (line) => (line.match(/-?[\d,]+(?:\.\d+)?/g) || []).map((v) => 
 
 export async function dartAllot({ name, code, listDate }) {
   const key = process.env.DART_API_KEY; if (!key) return { error: 'no-key' };
-  const map = await corpMap(key);
-  let cands = map.get(normCorp(name)) || [];
-  if (code) { const c2 = cands.filter((c) => c.stock === code); if (c2.length) cands = c2; }
-  if (!cands.length) return { error: 'corp-not-found' };
-  cands.sort((a, b) => b.mod.localeCompare(a.mod));
-  const base = new Date((listDate || new Date().toISOString().slice(0, 10)) + 'T00:00:00Z');
-  const bgn = new Date(base.getTime() - 75 * 864e5).toISOString().slice(0, 10).replace(/-/g, '');
-  const end = new Date(base.getTime() + 5 * 864e5).toISOString().slice(0, 10).replace(/-/g, '');
-  let rpt = null, corp = null;
-  for (const c of cands.slice(0, 3)) {
-    const j = JSON.parse(await fetchText(`${DART}/list.json?crtfc_key=${key}&corp_code=${c.corp}&bgn_de=${bgn}&end_de=${end}&page_count=100`, { timeout: 8000 }));
-    const hit = (j.list || []).filter((x) => /증권발행실적보고서/.test(x.report_nm)).sort((a, b) => b.rcept_no.localeCompare(a.rcept_no))[0];
-    if (hit) { rpt = hit; corp = c; break; }
+  const base = new Date((listDate || new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)) + 'T00:00:00Z');
+  const fmt = (d) => d.toISOString().slice(0, 10).replace(/-/g, '');
+  const bgn = fmt(new Date(base.getTime() - 21 * 864e5)), end = fmt(new Date(Math.min(base.getTime() + 2 * 864e5, Date.now() + 9 * 3600e3)));
+  const target = normCorp(name);
+  let rpt = null;
+  for (let page = 1; page <= 8 && !rpt; page++) {
+    const j = JSON.parse(await fetchText(`${DART}/list.json?crtfc_key=${key}&bgn_de=${bgn}&end_de=${end}&pblntf_ty=C&page_no=${page}&page_count=100`, { timeout: 8000 }));
+    if (j.status && j.status !== '000') { if (j.status === '013') break; return { error: 'dart-' + j.status + ' ' + (j.message || '') }; }
+    rpt = (j.list || []).filter((x) => /증권발행실적보고서/.test(x.report_nm) && (normCorp(x.corp_name) === target || (code && x.stock_code === code))).sort((a, b) => b.rcept_no.localeCompare(a.rcept_no))[0] || null;
+    if (!j.total_page || page >= j.total_page) break;
   }
+  const corp = rpt ? { corp: rpt.corp_code } : null;
   if (!rpt) return { error: 'report-not-found' };
   const files = unzip(await fetchBin(`${DART}/document.xml?crtfc_key=${key}&rcept_no=${rpt.rcept_no}`));
   const txt = Object.values(files).map(docText).join('\n');
