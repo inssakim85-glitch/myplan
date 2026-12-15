@@ -782,6 +782,7 @@ function subscribeRealtime(){
   rtChannel=sb.channel('docs-'+sbUser.id).on('postgres_changes',{event:'*',schema:'public',table:'user_docs',filter:'user_id=eq.'+sbUser.id},p=>{
     const r=p.new;if(!r||!r.doc||!DEFAULTS[r.doc])return;
     if(dirty[r.doc]||inflight[r.doc])return;
+    if(r.doc==='ipohist'&&typeof ihBusy!=='undefined'&&ihBusy)return;
     const nv=normalize(r.doc,r.data);
     if(JSON.stringify(nv)===JSON.stringify(S[r.doc]))return;
     S[r.doc]=nv;renderAll(true);
@@ -2391,21 +2392,21 @@ async function ihFetchDetail(no,o={}){
   const r=await fetch('/api/ipodetail?'+q);const j=await r.json();if(!r.ok)throw new Error(j.detail||j.error||'조회 실패');return j;
 }
 async function ihSync(full){
-  if(ihBusy||mode!=='db')return;ihBusy=true;const H=S.ipohist;H.rows=H.rows||{};
+  if(ihBusy||mode!=='db')return;ihBusy=true;const H=()=>{S.ipohist.rows=S.ipohist.rows||{};return S.ipohist};
   try{
     const t=todayS(),cut=fmtD(addDays(new Date(),-735));let list=[];
     ihProg={step:'목록',done:0,total:0};renderSC();
-    for(let p=1;p<=14;p++){const j=await fetch('/api/ipohist?page='+p).then(r=>r.json());const rs=j.rows||[];list.push(...rs);if(!rs.length||rs[rs.length-1].listDate<cut)break;if(!full&&H.upd&&rs[rs.length-1].listDate<fmtD(addDays(new Date(),-40)))break}
+    for(let p=1;p<=14;p++){const j=await fetch('/api/ipohist?page='+p).then(r=>r.json());const rs=j.rows||[];list.push(...rs);if(!rs.length||rs[rs.length-1].listDate<cut)break;if(!full&&H().upd&&rs[rs.length-1].listDate<fmtD(addDays(new Date(),-40)))break}
     list=list.filter(x=>x.no&&!x.spac&&x.listDate>=cut&&x.listDate<=t);
-    const need=list.filter(x=>{const r=H.rows[x.no];return !r||!r.high||(!r.dartOk&&ihDays(r.at||'2000-01-01',t)>=7&&ihDays(x.listDate,t)<120)});
+    const need=list.filter(x=>{const r=H().rows[x.no];return !r||!r.high||(!r.dartOk&&ihDays(r.at||'2000-01-01',t)>=7&&ihDays(x.listDate,t)<120)});
     ihProg={step:'상세',done:0,total:need.length};renderSC();
     let n=0;
     for(const x of need){
-      try{const d=await ihFetchDetail(x.no,{ohlc:1,name:x.name,listDate:x.listDate});H.rows[x.no]=ihRowFrom(x,d)}catch(e){}
+      try{const d=await ihFetchDetail(x.no,{ohlc:1,name:x.name,listDate:x.listDate});H().rows[x.no]=ihRowFrom(x,d)}catch(e){console.warn('ipohist',x.name,e)}
       n++;ihProg.done=n;if(n%5===0){save('ipohist');renderSC()}
       await new Promise(r=>setTimeout(r,250));
     }
-    H.upd=new Date().toISOString();H.ver=IH_VER;save('ipohist');
+    H().upd=new Date().toISOString();H().ver=IH_VER;save('ipohist');
   }catch(e){toast('신규상장 데이터를 가져오지 못했어요: '+(e.message||e))}
   finally{ihBusy=false;ihProg=null;renderSC()}
 }
