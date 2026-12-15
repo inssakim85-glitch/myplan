@@ -2540,7 +2540,7 @@ function ihCard(c){
   </div>`;
 }
 
-function ihGetPred(c){const tn=ihTargetNo(c),tg=tn&&S.ipohist.targets&&S.ipohist.targets[tn.no],t=tg&&tg.r;if(!t)return null;t.p=+c.price||t.p;t.ld=c.listDate||t.ld;return ihPredict(t,ihWin)}
+function ihGetPred(c){if(/스팩/.test(c.name||""))return null;const tn=ihTargetNo(c),tg=tn&&S.ipohist.targets&&S.ipohist.targets[tn.no],t=tg&&tg.r;if(!t)return null;t.p=+c.price||t.p;t.ld=c.listDate||t.ld;return ihPredict(t,ihWin)}
 
 /* ================= 백업 ================= */
 function openBackup(){
