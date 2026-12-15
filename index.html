@@ -2385,6 +2385,7 @@ function ihRowFrom(L,d){
     post:f&&f.postShares||null,major:g?g.major.free:null,fi:g?g.fi.free:null,etc:g?g.etc.free:null,ipo38:g?g.ipo.free:null,instFree,ret,instF,
     open:(d.ohlc&&d.ohlc.open)||L.open||null,high:d.ohlc&&d.ohlc.high||null,close:d.ohlc&&d.ohlc.close||null,at:todayS(),dartOk:!!da,lk:da&&da.lock||null};
   r.spac=!!(L.spac||/스팩|기업인수목적/.test(r.name||''));
+  if(r.spac&&!r.free&&r.instFree!=null&&r.ret)r.free=r.instFree+r.ret; // 스팩: 발기인 지분은 보호예수 → 공모 물량만 유통
   ihAdj(r,L);
   r.free=(g&&instFree!=null&&ret!=null)?(g.major.free+g.fi.free+g.etc.free+instFree+ret):(f&&f.freeTotal)||null;
   return r;
@@ -2466,6 +2467,7 @@ function ihKnn(model,Xtr,ytr,x,k=5,skip=-1){
 }
 const ihIsSpac=r=>!!(r&&(r.spac||/스팩|기업인수목적/.test(r.name||'')));
 function ihTrain(beforeLd,years,spac){
+  for(const r of Object.values(S.ipohist.rows||{}))if(ihIsSpac(r)&&!r.free&&r.instFree!=null&&r.ret)r.free=r.instFree+r.ret;
   const all=Object.values(S.ipohist.rows||{}).filter(r=>r.p&&r.open&&r.high&&ihIsSpac(r)===!!spac&&r.ld<beforeLd&&ihDays(r.ld,beforeLd)<=365*years+2);
   if(all.length<12)return null;
   const X=all.map(r=>ihFeat(r,all)),yo=all.map(r=>Math.log(r.open/r.p)),yh=all.map(r=>Math.log(r.high/r.p));
@@ -2482,6 +2484,7 @@ function ihTrain(beforeLd,years,spac){
 }
 const _ihCache={};
 function ihPredict(t,years){
+  if(ihIsSpac(t)&&!t.free&&t.instFree!=null&&t.ret)t.free=t.instFree+t.ret;
   const key=t.no+'|'+years+'|'+ihIsSpac(t)+'|'+Object.keys(S.ipohist.rows||{}).length+'|'+(S.ipohist.upd||'')+'|'+JSON.stringify([t.inst,t.sub,t.lockB,t.free,t.p]);
   if(_ihCache[key])return _ihCache[key];
   const sp=ihIsSpac(t);const T=ihTrain(t.ld||todayS(),years,sp);if(!T)return null;
