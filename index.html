@@ -2308,7 +2308,7 @@ function renderSellCalc(){
       :'<div class="empty">종목을 추가하면 계좌별 분할 수량과<br>공모가 대비 매도 단가를 계산해 드려요</div>'}</div>`;
   if(!c){$('#page').innerHTML=`<div class="scwrap">${listHTML}<div class="card lg-empty"><div class="lge-ic" style="background:#f3e8ff;color:#7c3aed">${ic('calc',32)}</div><h3 style="justify-content:center">매도할 공모주를 추가해 보세요</h3><p class="mut">종목명과 계좌별 배정 수량만 넣으면<br>계좌별 2·3분할 수량과 공모가 대비 매도 단가표가 자동으로 나와요.</p><button class="btn p" data-act="sc-add">${ic('plus',16)} 종목 추가</button></div></div>`;return}
   const st=scStats(c),P=+c.price||0;
-  ihLoadTarget(c);if(!ihBusy&&mode==='db'){const u=S.ipohist.upd;if(!u||(Date.now()-new Date(u).getTime())>20*3600e3)setTimeout(()=>ihSync(!u),50)}
+  ihLoadTarget(c);if(!ihBusy&&mode==='db'){const u=S.ipohist.upd;if(!u||S.ipohist.ver!==IH_VER||(Date.now()-new Date(u).getTime())>20*3600e3)setTimeout(()=>ihSync(!u||S.ipohist.ver!==IH_VER),50)}
   const ihR=ihGetPred(c);
   const ihRow=v=>{if(!v)return null;const pc=(v-1)*100;return [...SC_UP,...SC_DN].reduce((b,x)=>Math.abs(x-pc)<Math.abs(b-pc)?x:b,SC_UP[0])};
   const ihO=ihR?ihRow(ihR.open):null,ihH=ihR?ihRow(ihR.high):null;
@@ -2370,8 +2370,8 @@ function renderSellCalc(){
 
 
 /* ================= 상장일 예상 (데이터 기반) ================= */
-const IH_VER=1;
-let ihBusy=false,ihProg=null,ihWin=(()=>{try{return +localStorage.getItem('pdash_ihwin')||1}catch(e){return 1}})();
+const IH_VER=2;
+let ihBusy=false,ihProg=null,ihWin=(()=>{try{return +localStorage.getItem('pdash_ihwin2')||2}catch(e){return 2}})();
 const IH_SECT=[['반도체',/반도체|전자부품|집적회로|웨이퍼/],['바이오·의료',/의약|바이오|의료|진단|생물|제약|헬스/],['소프트웨어·IT',/소프트웨어|정보서비스|통신|컴퓨터|데이터|인터넷|게임|플랫폼/],['2차전지·에너지',/전지|배터리|에너지|발전|전기|태양|수소|원자력/],['기계·장비',/기계|장비|로봇|자동차|운송|항공|선박|금속|부품/],['화학·소재',/화학|소재|플라스틱|고무|섬유|유리|세라믹/],['소비재·서비스',/식품|음료|화장품|의복|교육|광고|유통|소매|서비스|콘텐츠|영상|방송/]];
 const ihSect=ind=>{for(const [k,rx] of IH_SECT)if(rx.test(ind||''))return k;return '기타'};
 const ihDays=(a,b)=>(parseD(b)-parseD(a))/864e5;
@@ -2384,8 +2384,16 @@ function ihRowFrom(L,d){
     off:d.offerShares,old:d.oldShares||0,amt:d.offerAmt,ind:d.industry,code:d.code,lead:d.leads,
     post:f&&f.postShares||null,major:g?g.major.free:null,fi:g?g.fi.free:null,etc:g?g.etc.free:null,ipo38:g?g.ipo.free:null,instFree,ret,instF,
     open:(d.ohlc&&d.ohlc.open)||L.open||null,high:d.ohlc&&d.ohlc.high||null,close:d.ohlc&&d.ohlc.close||null,at:todayS(),dartOk:!!da,lk:da&&da.lock||null};
+  ihAdj(r,L);
   r.free=(g&&instFree!=null&&ret!=null)?(g.major.free+g.fi.free+g.etc.free+instFree+ret):(f&&f.freeTotal)||null;
   return r;
+}
+/* 네이버 일봉은 액면분할·무상증자 반영(수정주가) → 38 시초가(원주가) 기준으로 되돌림 */
+function ihAdj(r,L){
+  if(!r||!L||!(+L.open>0))return false;
+  if(!(+r.open>0)){r.open=+L.open;if(L.close1)r.close=+L.close1;return true}
+  const f=+L.open/r.open;if(Math.abs(f-1)<=0.03)return false;
+  r.open=+L.open;if(r.high)r.high=Math.round(r.high*f);r.close=L.close1?+L.close1:(r.close?Math.round(r.close*f):null);r.adj=+f.toFixed(4);return true;
 }
 async function ihFetchDetail(no,o={}){
   const q=new URLSearchParams({no,dart:'1',...(o.ohlc?{ohlc:'1'}:{}),...(o.name?{name:o.name}:{}),...(o.listDate?{listDate:o.listDate}:{}),...(o.code?{code:o.code}:{})});
@@ -2398,6 +2406,7 @@ async function ihSync(full){
     ihProg={step:'목록',done:0,total:0};renderSC();
     for(let p=1;p<=14;p++){const j=await fetch('/api/ipohist?page='+p).then(r=>r.json());const rs=j.rows||[];list.push(...rs);if(!rs.length||rs[rs.length-1].listDate<cut)break;if(!full&&H().upd&&rs[rs.length-1].listDate<fmtD(addDays(new Date(),-40)))break}
     list=list.filter(x=>x.no&&!x.spac&&x.listDate>=cut&&x.listDate<=t);
+    let fixed=0;for(const x of list){if(ihAdj(H().rows[x.no],x))fixed++}if(fixed)save('ipohist');
     const need=list.filter(x=>{const r=H().rows[x.no];return !r||!r.high||(!r.dartOk&&ihDays(r.at||'2000-01-01',t)>=7&&ihDays(x.listDate,t)<120)});
     ihProg={step:'상세',done:0,total:need.length};renderSC();
     let n=0;
@@ -2442,7 +2451,7 @@ function ihFeat(r,pool){
     mean(h30.map(x=>Math.log(x.open/x.p))),s180.length>=2?mean(s180.map(x=>Math.log(x.high/x.p))):null,/코스피|유가/.test(r.mk)?1:0];
 }
 function ihSolve(A,b){const n=b.length;const M=A.map((r,i)=>[...r,b[i]]);for(let i=0;i<n;i++){let p=i;for(let k=i+1;k<n;k++)if(Math.abs(M[k][i])>Math.abs(M[p][i]))p=k;[M[i],M[p]]=[M[p],M[i]];const d=M[i][i]||1e-9;for(let j=i;j<=n;j++)M[i][j]/=d;for(let k=0;k<n;k++)if(k!==i){const f=M[k][i];for(let j=i;j<=n;j++)M[k][j]-=f*M[i][j]}}return M.map(r=>r[n])}
-function ihFit(X,y,lam=3){
+function ihFit(X,y,lam=20){
   const m=X[0].length,mu=[...Array(m)].map((_,j)=>{const v=X.map(r=>r[j]).filter(v=>v!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:0});
   const sd=[...Array(m)].map((_,j)=>{const v=X.map(r=>r[j]).filter(v=>v!=null);const s=Math.sqrt(v.reduce((a,b)=>a+(b-mu[j])**2,0)/Math.max(1,v.length-1));return s>1e-9?s:1});
   const Z=X.map(r=>r.map((v,j)=>((v==null?mu[j]:v)-mu[j])/sd[j]));const ym=y.reduce((a,b)=>a+b,0)/y.length;
@@ -2462,11 +2471,12 @@ function ihTrain(beforeLd,years){
   // 검증: 한 종목씩 빼고 예측 (leave-one-out)
   const ev=[];for(let i=0;i<all.length;i++){const Xi=X.filter((_,k)=>k!==i),yoi=yo.filter((_,k)=>k!==i),yhi=yh.filter((_,k)=>k!==i);
     const a=ihFit(Xi,yoi),b=ihFit(Xi,yhi);const po=(a.pred(X[i])+ihKnn(a,Xi,yoi,X[i]).v)/2,ph=(b.pred(X[i])+ihKnn(b,Xi,yhi,X[i]).v)/2;
-    ev.push({o:[Math.exp(po),Math.exp(yo[i])],h:[Math.exp(ph),Math.exp(yh[i])]})}
+    const md=a=>{const s=[...a].sort((p,q)=>p-q);return s[s.length>>1]};
+    ev.push({o:[Math.exp(po),Math.exp(yo[i])],h:[Math.exp(ph),Math.exp(yh[i])],bo:[Math.exp(md(yoi)),Math.exp(yo[i])],bh:[Math.exp(md(yhi)),Math.exp(yh[i])]})}
   const rm=k=>Math.sqrt(ev.reduce((s,e)=>s+Math.log(e[k][0]/e[k][1])**2,0)/ev.length);
   const mae=k=>ev.reduce((s,e)=>s+Math.abs(e[k][0]-e[k][1]),0)/ev.length*100;
   const hit=k=>ev.filter(e=>Math.abs(e[k][0]/e[k][1]-1)<=0.10).length/ev.length*100;
-  return {all,X,yo,yh,mo,mh,err:{o:rm('o'),h:rm('h')},mae:{o:mae('o'),h:mae('h')},hit:{o:hit('o'),h:hit('h')},n:all.length};
+  return {all,X,yo,yh,mo,mh,err:{o:rm('o'),h:rm('h')},mae:{o:mae('o'),h:mae('h')},base:{o:mae('bo'),h:mae('bh')},hit:{o:hit('o'),h:hit('h')},n:all.length};
 }
 const _ihCache={};
 function ihPredict(t,years){
@@ -2489,6 +2499,7 @@ function ihCard(c){
   const head=`<h3><span class="hic" style="--c:#0891b2">${ic('chart',16)}</span>데이터 기반 상장일 예상 <span class="tag" style="background:#e0f2fe;color:#0369a1">참고용</span><span class="sp"></span>
     <div class="seg sm">${[1,2].map(y=>`<button data-act="ih-win" data-v="${y}" class="${ihWin===y?'on':''}">최근 ${y}년</button>`).join('')}</div>
     <button class="btn s ghost" data-act="ih-sync" ${ihBusy?'disabled':''} title="신규상장 데이터 갱신">${ic('refresh',13)} ${ihBusy?(ihProg&&ihProg.total?`${ihProg.done}/${ihProg.total}`:'수집 중…'):'갱신'}</button></h3>`;
+  if(/스팩/.test(c.name||''))return `<div class="card ihcard">${head}<div class="empty">스팩은 공모가 2,000원 고정·합병 전 구조라 예측 대상에서 제외했어요.</div></div>`;
   if(!nRows&&!ihBusy)return `<div class="card ihcard">${head}<div class="empty">과거 신규상장 데이터가 아직 없어요. [갱신]을 누르면 최근 2년치를 모아요 (처음 한 번 3~5분 걸려요).</div></div>`;
   if(ihBusy&&nRows<12)return `<div class="card ihcard">${head}<div class="ihprog"><b>신규상장 데이터를 모으는 중이에요</b> ${ihProg&&ihProg.total?`${ihProg.done} / ${ihProg.total}종목`:''}<div class="si-b"><i style="width:${ihProg&&ihProg.total?ihProg.done/ihProg.total*100:5}%"></i></div><span class="mut">38커뮤니케이션 · 네이버 증권 · DART에서 종목마다 경쟁률, 확약, 유통물량, 상장일 시세를 가져와요. 이 화면을 벗어나도 계속 진행돼요.</span></div></div>`;
   if(!tn)return `<div class="card ihcard">${head}<div class="empty">공모주 목록에서 이 종목을 찾지 못해 지표를 가져올 수 없어요.</div></div>`;
@@ -2510,6 +2521,7 @@ function ihCard(c){
     <div class="ihacc"><div class="l">과거 데이터 검증 <span class="mut">(${R.T.n}종목)</span></div>
       <div>시초 평균 오차 <b>±${R.T.mae.o.toFixed(0)}%p</b> · ±10% 적중 ${R.T.hit.o.toFixed(0)}%</div>
       <div>고가 평균 오차 <b>±${R.T.mae.h.toFixed(0)}%p</b> · ±10% 적중 ${R.T.hit.h.toFixed(0)}%</div>
+      <div class="mut" style="font-size:11px">비교: 그냥 과거 중앙값으로 찍었을 때 오차 시초 ±${R.T.base.o.toFixed(0)}%p · 고가 ±${R.T.base.h.toFixed(0)}%p</div>
       <div class="mut" style="font-size:11px;margin-top:4px">회귀식 시초 ${pctR(R.ridge.o)} / 고가 ${pctR(R.ridge.h)} · 유사종목 시초 ${pctR(R.knn.o)} / 고가 ${pctR(R.knn.h)}의 평균</div></div>
   </div>
   <div class="ihgrid">
@@ -2961,7 +2973,7 @@ document.addEventListener('click',e=>{
     case 'sc-sell':editSale(scF.id,null,{acct:el.dataset.acct,qty:el.dataset.q?+el.dataset.q:'',price:el.dataset.price?+el.dataset.price:''});break;
     case 'sc-sale':editSale(scF.id,el.dataset.id);break;
     case 'sc-pred-add':editPred(scF.id);break;
-    case 'ih-win':ihWin=+el.dataset.v;try{localStorage.setItem('pdash_ihwin',ihWin)}catch(err){}renderAll();break;
+    case 'ih-win':ihWin=+el.dataset.v;try{localStorage.setItem('pdash_ihwin2',ihWin)}catch(err){}renderAll();break;
     case 'ih-sync':ihSync(true);break;
     case 'sc-res':editResult(scF.id);break;
     case 'sc-past':scF.past=!scF.past;renderAll();break;
