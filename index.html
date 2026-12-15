@@ -561,6 +561,21 @@ html.m .scwrap,html.t .scwrap{grid-template-columns:1fr}html.m .sclist{position:
 .scrow2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:stretch;margin-bottom:16px}.scrow2>.card{margin-bottom:0}
 .scpredc .preds{grid-template-columns:1fr}
 html.m .scrow2,html.t .scrow2{grid-template-columns:1fr}
+
+/* ===== v9: 데이터 기반 상장일 예상 ===== */
+.ihcard{border:1.5px solid #bae6fd}
+.ihtop{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:12px;margin-bottom:14px}
+.ihbig{background:#f0f9ff;border-radius:14px;padding:14px 16px}.ihbig.hi{background:#fff1f2}
+.ihbig .l{font-size:12.5px;color:var(--mut)}.ihbig .v{font-size:26px;font-weight:800;margin:4px 0}.ihbig .v small{font-size:13px;color:var(--mut);margin-left:2px}.ihbig .s{font-size:12.5px;color:#4a5468}.ihbig .act{font-size:12px;margin-top:6px;background:#fff;border-radius:8px;padding:4px 8px;display:inline-block}
+.ihacc{background:#f8f9fc;border-radius:14px;padding:12px 14px;font-size:12.5px;display:flex;flex-direction:column;gap:3px}.ihacc .l{font-size:12.5px;color:var(--mut);margin-bottom:2px}
+.ihgrid{display:grid;grid-template-columns:1.3fr 1fr;gap:18px}
+.ihsub{font-weight:700;font-size:13.5px;margin-bottom:8px}.ihsub .mut{font-weight:400;font-size:12px}
+.ihbar{display:flex;height:16px;border-radius:8px;overflow:hidden;background:#eef1f6}.ihbar i{display:block;height:100%}
+.ihleg{display:flex;flex-direction:column;gap:5px;margin-top:10px;font-size:12.5px}.ihleg div{display:grid;grid-template-columns:12px 1fr auto 130px;gap:8px;align-items:center}.ihleg i{width:10px;height:10px;border-radius:3px;display:block}.ihleg em{font-style:normal;color:var(--mut);font-size:11.5px;text-align:right}
+.ihf{width:100%;font-size:12.5px}.ihf td{padding:4px 6px;border-bottom:1px solid #f0f2f6}.ihf td:first-child{color:var(--mut);width:42%}.ihf td:last-child{text-align:right;font-weight:600}
+.ihprog{display:flex;flex-direction:column;gap:6px;font-size:13px;padding:6px 2px}.ihprog .si-b{height:8px}
+.pdtag.ih{color:#0369a1;background:#e0f2fe}
+html.m .ihtop,html.t .ihtop{grid-template-columns:1fr}html.m .ihgrid,html.t .ihgrid{grid-template-columns:1fr}html.m .ihleg div{grid-template-columns:12px 1fr auto}html.m .ihleg em{display:none}
 </style>
 </head>
 <body>
@@ -663,7 +678,7 @@ let _lastView=curView();
 window.addEventListener('resize',()=>{const v=applyView();if(v!==_lastView){_lastView=v;if(typeof renderAll==='function'&&mode!=='loading')renderAll()}});
 function setView(p){viewPref=p;try{localStorage.setItem('pdash_view',p)}catch(e){}_lastView=applyView();if(_lastView==='m'&&cv.mode==='week')cv.mode='day';renderAll();toast(VIEW_LABEL[p]+'(으)로 설정했습니다')}
 /* ================= 기본 설정 ================= */
-const DOCS=['schedule','goals','finance','ipo','settings','life','ledger'];
+const DOCS=['schedule','goals','finance','ipo','settings','life','ledger','ipohist'];
 const DEFAULTS={
   schedule:{events:[],todos:[]},
   goals:{items:[],notes:{}},
@@ -671,7 +686,8 @@ const DEFAULTS={
   ipo:{items:[],brokers:[],hidden:[],calc:[],calcAccts:[]},
   settings:{name:'',greet:'작은 실천이 만드는 큰 변화, 오늘도 한 걸음 더 나아가요.',quote:'오늘의 노력이\n더 나은 내일을 만듭니다.',showIpo:true,showFixed:false,autoLock:0,mainBroker:'',updWarn:30,showRecur:true},
   life:{birthYear:null,family:[],stages:[],goals:[]},
-  ledger:{tx:[],rules:{},recur:[],maps:{},imports:[],cats:[],v:0}
+  ledger:{tx:[],rules:{},recur:[],maps:{},imports:[],cats:[],v:0},
+  ipohist:{rows:{},targets:{},upd:'',ver:0}
 };
 const clone=o=>JSON.parse(JSON.stringify(o));
 let S=clone(DEFAULTS);
@@ -2291,6 +2307,10 @@ function renderSellCalc(){
       :'<div class="empty">종목을 추가하면 계좌별 분할 수량과<br>공모가 대비 매도 단가를 계산해 드려요</div>'}</div>`;
   if(!c){$('#page').innerHTML=`<div class="scwrap">${listHTML}<div class="card lg-empty"><div class="lge-ic" style="background:#f3e8ff;color:#7c3aed">${ic('calc',32)}</div><h3 style="justify-content:center">매도할 공모주를 추가해 보세요</h3><p class="mut">종목명과 계좌별 배정 수량만 넣으면<br>계좌별 2·3분할 수량과 공모가 대비 매도 단가표가 자동으로 나와요.</p><button class="btn p" data-act="sc-add">${ic('plus',16)} 종목 추가</button></div></div>`;return}
   const st=scStats(c),P=+c.price||0;
+  ihLoadTarget(c);if(!ihBusy&&mode==='db'){const u=S.ipohist.upd;if(!u||(Date.now()-new Date(u).getTime())>20*3600e3)setTimeout(()=>ihSync(!u),50)}
+  const ihR=ihGetPred(c);
+  const ihRow=v=>{if(!v)return null;const pc=(v-1)*100;return [...SC_UP,...SC_DN].reduce((b,x)=>Math.abs(x-pc)<Math.abs(b-pc)?x:b,SC_UP[0])};
+  const ihO=ihR?ihRow(ihR.open):null,ihH=ihR?ihRow(ihR.high):null;
   const base=o=>o.qty;
   const preds=(c.preds||[]),todayPred=preds.find(x=>x.date===(c.listDate||todayS()))||preds[0];
   const listToday=c.listDate&&dday(c.listDate)===0;
@@ -2304,7 +2324,7 @@ function renderSellCalc(){
   const tot=ns.map(n=>{const parts=[...Array(n)].map((_,i)=>sum(st.L,o=>splitQty(base(o),n)[i]));return `<td class="num sc-sp"><b>${parts.map(won).join('<i>/</i>')}</b></td>`}).join('');
   const pr=pct=>floorTick(P*(1+pct/100));
   const nearest=curPct==null?null:(()=>{const n=[...SC_UP,...SC_DN].reduce((b,x)=>Math.abs(x-curPct)<Math.abs(b-curPct)?x:b,SC_UP[0]);return Math.abs(n-curPct)<=(n>100?25:5)?n:null})();
-  const lineRow=pct=>{const p=pr(pct);return `<tr class="${pct===nearest?'near':''}${pct===100?' brk':''}${pct===predRow?' pred':''}"><td><span class="scp ${pct>0?'up':'dn'}">${pct>0?'+':''}${pct}%</span>${pct===predRow?' <span class="pdtag">🎯 예상 고가</span>':''}${pct===nearest?' <span class="pdtag cur">현재가</span>':''}</td><td class="num"><b class="scprice">${won(p)}</b><div class="mut" style="font-size:10.5px">호가 ${won(tickOf(p))}원</div></td>${st.L.map(o=>`<td class="num ${pct>0?'pos':'neg'}">${base(o)?(pct>0?'+':'')+won((p-P)*base(o)):'<span class="mut">-</span>'}</td>`).join('')}<td class="num ${pct>0?'pos':'neg'}"><b>${(pct>0?'+':'')+won((p-P)*sum(st.L,base))}</b></td></tr>`};
+  const lineRow=pct=>{const p=pr(pct);return `<tr class="${pct===nearest?'near':''}${pct===100?' brk':''}${pct===predRow?' pred':''}"><td><span class="scp ${pct>0?'up':'dn'}">${pct>0?'+':''}${pct}%</span>${pct===predRow?' <span class="pdtag">🎯 내 예상</span>':''}${pct===ihO?' <span class="pdtag ih">📊 예상 시초</span>':''}${pct===ihH?' <span class="pdtag ih">📊 예상 고가</span>':''}${pct===nearest?' <span class="pdtag cur">현재가</span>':''}</td><td class="num"><b class="scprice">${won(p)}</b><div class="mut" style="font-size:10.5px">호가 ${won(tickOf(p))}원</div></td>${st.L.map(o=>`<td class="num ${pct>0?'pos':'neg'}">${base(o)?(pct>0?'+':'')+won((p-P)*base(o)):'<span class="mut">-</span>'}</td>`).join('')}<td class="num ${pct>0?'pos':'neg'}"><b>${(pct>0?'+':'')+won((p-P)*sum(st.L,base))}</b></td></tr>`};
   const an=id=>(c.accts.find(a=>a.id===id)||{}).name||'?';
   $('#page').innerHTML=`<div class="scwrap">${listHTML}<div class="scmain">
   <div class="card schead"><div class="sh-t"><div><div class="sh-n">${esc(c.name)} ${c.market?`<span class="tag">${esc(c.market)}</span>`:''}${c.code?` <span class="mut" style="font-size:13px">${esc(c.code)}</span>`:''}</div>
@@ -2331,7 +2351,8 @@ function renderSellCalc(){
     <div class="mut" style="font-size:11.5px;margin-top:8px">상장일 실제 고가와 ±10% 이내면 ‘적중’이에요. 종목코드가 있으면 상장일 장 마감(15:30) 후 사이트를 열 때 실제 고가가 자동으로 채워지고, 아니면 카드를 눌러 직접 넣을 수 있어요.</div>`
     :'<div class="empty">상장일 장 시작 전에 예상 고가와 코멘트를 적어 두면,<br>장 마감 후 실제 고가와 비교해서 맞았는지 보여 드려요</div>'}</div>
   </div>
-  <div class="card scpcard${scF.pOpen?' open':''}"><h3 class="sc-ph" data-act="sc-ptoggle"><span class="car">${ic('chev',14)}</span><span class="hic" style="--c:#e11d48">${ic('trend',16)}</span>공모가 대비 매도 단가${scF.pOpen?`<span class="mut" style="font-size:12px;font-weight:400">· 호가 단위로 내림 · 배정 수량 전량 매도 시 단순 차익</span>`:`<span class="scsum1">${todayPred?`🎯 예상 고가 <b>${won(todayPred.high)}원</b> (${predPct>=0?'+':''}${predPct.toFixed(0)}%)`:''}${todayPred&&cur?' · ':''}${cur?`현재가 <b>${won(cur)}원</b> (${curPct>=0?'+':''}${curPct.toFixed(0)}%)`:''}${!todayPred&&!cur?`+50% <b>${won(pr(50))}</b> · +100% <b>${won(pr(100))}</b>`:''}</span>`}<span class="sp"></span><span class="mut" style="font-size:12px;font-weight:500">${scF.pOpen?'접기':'펼치기'}</span></h3>
+  ${ihCard(c)}
+  <div class="card scpcard${scF.pOpen?' open':''}"><h3 class="sc-ph" data-act="sc-ptoggle"><span class="car">${ic('chev',14)}</span><span class="hic" style="--c:#e11d48">${ic('trend',16)}</span>공모가 대비 매도 단가${scF.pOpen?`<span class="mut" style="font-size:12px;font-weight:400">· 호가 단위로 내림 · 배정 수량 전량 매도 시 단순 차익</span>`:`<span class="scsum1">${todayPred?`🎯 예상 고가 <b>${won(todayPred.high)}원</b> (${predPct>=0?'+':''}${predPct.toFixed(0)}%)`:''}${todayPred&&cur?' · ':''}${cur?`현재가 <b>${won(cur)}원</b> (${curPct>=0?'+':''}${curPct.toFixed(0)}%)`:''}${!todayPred&&!cur&&!ihR?`+50% <b>${won(pr(50))}</b> · +100% <b>${won(pr(100))}</b>`:''}${ihR?`${todayPred||cur?' · ':''}📊 예상 시초 <b>${won(floorTick(P*ihR.open))}</b> · 고가 <b>${won(floorTick(P*ihR.high))}</b>`:''}</span>`}<span class="sp"></span><span class="mut" style="font-size:12px;font-weight:500">${scF.pOpen?'접기':'펼치기'}</span></h3>
     ${scF.pOpen?`<div class="tw"><table class="sctbl scprice-t"><thead><tr><th>공모가 대비</th><th class="num">매도 단가</th>${st.L.map(o=>`<th class="num">${esc(o.a.name)} <span class="mut" style="font-weight:400">${won(base(o))}주</span></th>`).join('')}<th class="num">합계 차익</th></tr></thead>
     <tbody>${SC_UP.map(lineRow).join('')}</tbody>
     <tbody class="dn${scF.dn?'':' hide'}">${SC_DN.map(lineRow).join('')}</tbody></table></div>
@@ -2346,6 +2367,167 @@ function renderSellCalc(){
   if(c.code&&!QUOTES[c.code])refreshQuotes();
 }
 
+
+/* ================= 상장일 예상 (데이터 기반) ================= */
+const IH_VER=1;
+let ihBusy=false,ihProg=null,ihWin=(()=>{try{return +localStorage.getItem('pdash_ihwin')||1}catch(e){return 1}})();
+const IH_SECT=[['반도체',/반도체|전자부품|집적회로|웨이퍼/],['바이오·의료',/의약|바이오|의료|진단|생물|제약|헬스/],['소프트웨어·IT',/소프트웨어|정보서비스|통신|컴퓨터|데이터|인터넷|게임|플랫폼/],['2차전지·에너지',/전지|배터리|에너지|발전|전기|태양|수소|원자력/],['기계·장비',/기계|장비|로봇|자동차|운송|항공|선박|금속|부품/],['화학·소재',/화학|소재|플라스틱|고무|섬유|유리|세라믹/],['소비재·서비스',/식품|음료|화장품|의복|교육|광고|유통|소매|서비스|콘텐츠|영상|방송/]];
+const ihSect=ind=>{for(const [k,rx] of IH_SECT)if(rx.test(ind||''))return k;return '기타'};
+const ihDays=(a,b)=>(parseD(b)-parseD(a))/864e5;
+function ihRowFrom(L,d){
+  const f=d.float,g=f&&f.groups,da=d.dart&&!d.dart.error?d.dart:null;
+  const instF=(da&&da.final&&da.final.inst)||d.allotInst||null,ret=(da&&da.final&&da.final.retail)||d.allotRetail||null;
+  const lockAfter=da&&da.lockAfter!=null?da.lockAfter:null;
+  const instFree=da&&da.lock&&da.lock.none!=null?da.lock.none:(instF!=null&&d.lockApply!=null?Math.round(instF*(1-d.lockApply/100)):null);
+  const r={no:L.no,name:d.name||L.name,mk:(d.market||L.market||'코스닥'),ld:L.listDate||d.listDate,p:d.price||L.price,bl:d.bandLow,bh:d.bandHigh,inst:d.instComp,sub:d.subComp,lockA:d.lockApply,lockB:lockAfter,
+    off:d.offerShares,old:d.oldShares||0,amt:d.offerAmt,ind:d.industry,code:d.code,lead:d.leads,
+    post:f&&f.postShares||null,major:g?g.major.free:null,fi:g?g.fi.free:null,etc:g?g.etc.free:null,ipo38:g?g.ipo.free:null,instFree,ret,instF,
+    open:(d.ohlc&&d.ohlc.open)||L.open||null,high:d.ohlc&&d.ohlc.high||null,close:d.ohlc&&d.ohlc.close||null,at:todayS(),dartOk:!!da,lk:da&&da.lock||null};
+  r.free=(g&&instFree!=null&&ret!=null)?(g.major.free+g.fi.free+g.etc.free+instFree+ret):(f&&f.freeTotal)||null;
+  return r;
+}
+async function ihFetchDetail(no,o={}){
+  const q=new URLSearchParams({no,dart:'1',...(o.ohlc?{ohlc:'1'}:{}),...(o.name?{name:o.name}:{}),...(o.listDate?{listDate:o.listDate}:{}),...(o.code?{code:o.code}:{})});
+  const r=await fetch('/api/ipodetail?'+q);const j=await r.json();if(!r.ok)throw new Error(j.detail||j.error||'조회 실패');return j;
+}
+async function ihSync(full){
+  if(ihBusy||mode!=='db')return;ihBusy=true;const H=S.ipohist;H.rows=H.rows||{};
+  try{
+    const t=todayS(),cut=fmtD(addDays(new Date(),-735));let list=[];
+    ihProg={step:'목록',done:0,total:0};renderSC();
+    for(let p=1;p<=14;p++){const j=await fetch('/api/ipohist?page='+p).then(r=>r.json());const rs=j.rows||[];list.push(...rs);if(!rs.length||rs[rs.length-1].listDate<cut)break;if(!full&&H.upd&&rs[rs.length-1].listDate<fmtD(addDays(new Date(),-40)))break}
+    list=list.filter(x=>x.no&&!x.spac&&x.listDate>=cut&&x.listDate<=t);
+    const need=list.filter(x=>{const r=H.rows[x.no];return !r||!r.high||(!r.dartOk&&ihDays(r.at||'2000-01-01',t)>=7&&ihDays(x.listDate,t)<120)});
+    ihProg={step:'상세',done:0,total:need.length};renderSC();
+    let n=0;
+    for(const x of need){
+      try{const d=await ihFetchDetail(x.no,{ohlc:1,name:x.name,listDate:x.listDate});H.rows[x.no]=ihRowFrom(x,d)}catch(e){}
+      n++;ihProg.done=n;if(n%5===0){save('ipohist');renderSC()}
+      await new Promise(r=>setTimeout(r,250));
+    }
+    H.upd=new Date().toISOString();H.ver=IH_VER;save('ipohist');
+  }catch(e){toast('신규상장 데이터를 가져오지 못했어요: '+(e.message||e))}
+  finally{ihBusy=false;ihProg=null;renderSC()}
+}
+function renderSC(){if(curTab==='sellcalc'&&!document.querySelector('#modal.on'))renderAll()}
+/* --- 예측 대상 --- */
+function ihTargetNo(c){
+  const src=(IPOCAL.items||[]).find(x=>(c.code&&x.code===c.code)||ipoKey(x.name).k===ipoKey(c.name).k);
+  if(src)return {no:String(src.id).replace('38-',''),name:src.name};
+  const r=Object.values(S.ipohist.rows||{}).find(x=>(c.code&&x.code===c.code)||ipoKey(x.name).k===ipoKey(c.name).k);
+  return r?{no:r.no,name:r.name}:null;
+}
+const ihTBusy={};
+async function ihLoadTarget(c){
+  const tn=ihTargetNo(c);if(!tn||ihTBusy[tn.no])return;const H=S.ipohist;H.targets=H.targets||{};const old=H.targets[tn.no];
+  const listed=c.listDate&&c.listDate<=todayS();
+  if(old&&old.r&&(Date.now()-old.ts<(listed&&!old.r.high?20*60e3:6*3600e3)))return;
+  ihTBusy[tn.no]=1;
+  try{const d=await ihFetchDetail(tn.no,{ohlc:listed?1:0,name:tn.name,listDate:c.listDate,code:c.code});
+    const L={no:tn.no,name:tn.name,listDate:c.listDate||d.listDate,price:c.price,market:c.market};H.targets[tn.no]={ts:Date.now(),r:ihRowFrom(L,d)};save('ipohist');renderSC()}
+  catch(e){H.targets[tn.no]={ts:Date.now()-5.5*3600e3,err:String(e.message||e)};renderSC()}
+  finally{delete ihTBusy[tn.no]}
+}
+/* --- 모델 --- */
+const IH_F=['기관경쟁률','배정 후 확약','청약경쟁률','공모가 위치','시가총액','유통금액','유통비율','구주매출 비중','최근 IPO 분위기','섹터 최근 흐름','코스피'];
+function ihFeat(r,pool){
+  const ln=v=>v>0?Math.log(v):null;
+  const mcap=r.p&&r.post?r.p*r.post/1e8:null,fa=r.p&&r.free?r.p*r.free/1e8:null;
+  const lock=r.lockB!=null?r.lockB:null;
+  const prior=pool.filter(x=>x.ld<r.ld&&x.open&&x.p);
+  const h30=prior.filter(x=>ihDays(x.ld,r.ld)<=30),sec=ihSect(r.ind),s180=prior.filter(x=>x.high&&ihDays(x.ld,r.ld)<=180&&ihSect(x.ind)===sec);
+  const mean=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
+  return [ln(r.inst),lock,ln(r.sub),r.p&&r.bh?(r.p/r.bh-1)*100:null,ln(mcap),ln(fa),r.free&&r.post?r.free/r.post*100:null,r.off?(r.old||0)/r.off*100:null,
+    mean(h30.map(x=>Math.log(x.open/x.p))),s180.length>=2?mean(s180.map(x=>Math.log(x.high/x.p))):null,/코스피|유가/.test(r.mk)?1:0];
+}
+function ihSolve(A,b){const n=b.length;const M=A.map((r,i)=>[...r,b[i]]);for(let i=0;i<n;i++){let p=i;for(let k=i+1;k<n;k++)if(Math.abs(M[k][i])>Math.abs(M[p][i]))p=k;[M[i],M[p]]=[M[p],M[i]];const d=M[i][i]||1e-9;for(let j=i;j<=n;j++)M[i][j]/=d;for(let k=0;k<n;k++)if(k!==i){const f=M[k][i];for(let j=i;j<=n;j++)M[k][j]-=f*M[i][j]}}return M.map(r=>r[n])}
+function ihFit(X,y,lam=3){
+  const m=X[0].length,mu=[...Array(m)].map((_,j)=>{const v=X.map(r=>r[j]).filter(v=>v!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:0});
+  const sd=[...Array(m)].map((_,j)=>{const v=X.map(r=>r[j]).filter(v=>v!=null);const s=Math.sqrt(v.reduce((a,b)=>a+(b-mu[j])**2,0)/Math.max(1,v.length-1));return s>1e-9?s:1});
+  const Z=X.map(r=>r.map((v,j)=>((v==null?mu[j]:v)-mu[j])/sd[j]));const ym=y.reduce((a,b)=>a+b,0)/y.length;
+  const A=[...Array(m)].map((_,i)=>[...Array(m)].map((_,j)=>Z.reduce((s,r)=>s+r[i]*r[j],0)+(i===j?lam:0)));const bb=[...Array(m)].map((_,i)=>Z.reduce((s,r,k)=>s+r[i]*(y[k]-ym),0));
+  const w=ihSolve(A,bb);return {mu,sd,w,ym,z:r=>r.map((v,j)=>((v==null?mu[j]:v)-mu[j])/sd[j]),pred(r){return ym+this.z(r).reduce((s,v,j)=>s+v*w[j],0)}};
+}
+const IH_KW=[1.4,1.4,0.8,0.8,0.6,1.2,0.8,0.5,1.0,0.6,0.3];
+function ihKnn(model,Xtr,ytr,x,k=5,skip=-1){
+  const zx=model.z(x);const d=Xtr.map((r,i)=>{if(i===skip)return [Infinity,i];const zr=model.z(r);return [Math.sqrt(zr.reduce((s,v,j)=>s+IH_KW[j]*(v-zx[j])**2,0)),i]}).sort((a,b)=>a[0]-b[0]).slice(0,k);
+  const ys=d.map(([,i])=>ytr[i]).sort((a,b)=>a-b);return {v:ys[Math.floor(ys.length/2)],idx:d.map(x=>x[1])};
+}
+function ihTrain(beforeLd,years){
+  const all=Object.values(S.ipohist.rows||{}).filter(r=>r.p&&r.open&&r.high&&r.ld<beforeLd&&ihDays(r.ld,beforeLd)<=365*years+2);
+  if(all.length<12)return null;
+  const X=all.map(r=>ihFeat(r,all)),yo=all.map(r=>Math.log(r.open/r.p)),yh=all.map(r=>Math.log(r.high/r.p));
+  const mo=ihFit(X,yo),mh=ihFit(X,yh);
+  // 검증: 한 종목씩 빼고 예측 (leave-one-out)
+  const ev=[];for(let i=0;i<all.length;i++){const Xi=X.filter((_,k)=>k!==i),yoi=yo.filter((_,k)=>k!==i),yhi=yh.filter((_,k)=>k!==i);
+    const a=ihFit(Xi,yoi),b=ihFit(Xi,yhi);const po=(a.pred(X[i])+ihKnn(a,Xi,yoi,X[i]).v)/2,ph=(b.pred(X[i])+ihKnn(b,Xi,yhi,X[i]).v)/2;
+    ev.push({o:[Math.exp(po),Math.exp(yo[i])],h:[Math.exp(ph),Math.exp(yh[i])]})}
+  const rm=k=>Math.sqrt(ev.reduce((s,e)=>s+Math.log(e[k][0]/e[k][1])**2,0)/ev.length);
+  const mae=k=>ev.reduce((s,e)=>s+Math.abs(e[k][0]-e[k][1]),0)/ev.length*100;
+  const hit=k=>ev.filter(e=>Math.abs(e[k][0]/e[k][1]-1)<=0.10).length/ev.length*100;
+  return {all,X,yo,yh,mo,mh,err:{o:rm('o'),h:rm('h')},mae:{o:mae('o'),h:mae('h')},hit:{o:hit('o'),h:hit('h')},n:all.length};
+}
+const _ihCache={};
+function ihPredict(t,years){
+  const key=t.no+'|'+years+'|'+Object.keys(S.ipohist.rows||{}).length+'|'+(S.ipohist.upd||'')+'|'+JSON.stringify([t.inst,t.sub,t.lockB,t.free,t.p]);
+  if(_ihCache[key])return _ihCache[key];
+  const T=ihTrain(t.ld||todayS(),years);if(!T)return null;
+  const x=ihFeat(t,T.all.concat([t]));
+  const ko=ihKnn(T.mo,T.X,T.yo,x),kh=ihKnn(T.mh,T.X,T.yh,x);
+  const clamp=v=>Math.min(4,Math.max(0.6,v));
+  const lo=(T.mo.pred(x)+ko.v)/2,lh=(T.mh.pred(x)+kh.v)/2;
+  const res={T,x,open:clamp(Math.exp(lo)),high:clamp(Math.max(Math.exp(lh),Math.exp(lo))),openR:[clamp(Math.exp(lo-T.err.o)),clamp(Math.exp(lo+T.err.o))],highR:[clamp(Math.exp(lh-T.err.h)),clamp(Math.exp(lh+T.err.h))],
+    ridge:{o:clamp(Math.exp(T.mo.pred(x))),h:clamp(Math.exp(T.mh.pred(x)))},knn:{o:clamp(Math.exp(ko.v)),h:clamp(Math.exp(kh.v))},comps:ko.idx.map(i=>T.all[i])};
+  _ihCache[key]=res;return res;
+}
+/* --- 화면 --- */
+const pctR=v=>(v>=1?'+':'')+((v-1)*100).toFixed(0)+'%';
+function ihCard(c){
+  const H=S.ipohist,nRows=Object.keys(H.rows||{}).length,P=+c.price||0;
+  const tn=ihTargetNo(c),tg=tn&&H.targets&&H.targets[tn.no],t=tg&&tg.r;
+  const head=`<h3><span class="hic" style="--c:#0891b2">${ic('chart',16)}</span>데이터 기반 상장일 예상 <span class="tag" style="background:#e0f2fe;color:#0369a1">참고용</span><span class="sp"></span>
+    <div class="seg sm">${[1,2].map(y=>`<button data-act="ih-win" data-v="${y}" class="${ihWin===y?'on':''}">최근 ${y}년</button>`).join('')}</div>
+    <button class="btn s ghost" data-act="ih-sync" ${ihBusy?'disabled':''} title="신규상장 데이터 갱신">${ic('refresh',13)} ${ihBusy?(ihProg&&ihProg.total?`${ihProg.done}/${ihProg.total}`:'수집 중…'):'갱신'}</button></h3>`;
+  if(!nRows&&!ihBusy)return `<div class="card ihcard">${head}<div class="empty">과거 신규상장 데이터가 아직 없어요. [갱신]을 누르면 최근 2년치를 모아요 (처음 한 번 3~5분 걸려요).</div></div>`;
+  if(ihBusy&&nRows<12)return `<div class="card ihcard">${head}<div class="ihprog"><b>신규상장 데이터를 모으는 중이에요</b> ${ihProg&&ihProg.total?`${ihProg.done} / ${ihProg.total}종목`:''}<div class="si-b"><i style="width:${ihProg&&ihProg.total?ihProg.done/ihProg.total*100:5}%"></i></div><span class="mut">38커뮤니케이션 · 네이버 증권 · DART에서 종목마다 경쟁률, 확약, 유통물량, 상장일 시세를 가져와요. 이 화면을 벗어나도 계속 진행돼요.</span></div></div>`;
+  if(!tn)return `<div class="card ihcard">${head}<div class="empty">공모주 목록에서 이 종목을 찾지 못해 지표를 가져올 수 없어요.</div></div>`;
+  if(!t)return `<div class="card ihcard">${head}<div class="empty">${tg&&tg.err?'지표를 가져오지 못했어요: '+esc(tg.err):'이 종목의 지표를 불러오는 중…'}</div></div>`;
+  t.p=P||t.p;t.ld=c.listDate||t.ld;
+  const R=ihPredict(t,ihWin);
+  if(!R)return `<div class="card ihcard">${head}<div class="empty">학습할 과거 데이터가 부족해요 (12종목 이상 필요).</div></div>`;
+  const px=v=>won(floorTick(t.p*v));
+  const listed=t.high&&t.open;
+  const fa=t.free&&t.p?t.free*t.p:null;
+  const segs=[['fi','기존주주 · 벤처금융/기관','#8b5cf6',t.fi],['etc','기존주주 · 기타','#a78bfa',t.etc],['major','최대주주 등','#c4b5fd',t.major],['inst','기관 (미확약)','#0ea5e9',t.instFree],['ret','일반청약','#f97316',t.ret]].filter(s=>s[3]>0);
+  const ft=sum(segs,s=>s[3]);
+  const fv=R.x,fmtF=[v=>v==null?'-':Math.exp(v).toFixed(0)+':1',v=>v==null?(t.lockA!=null?t.lockA+'% (신청)':'-'):v.toFixed(1)+'%',v=>v==null?'-':Math.exp(v).toFixed(0)+':1',v=>v==null?'-':(v>=0?'상단 '+(v>0?'초과 +'+v.toFixed(0)+'%':''):'상단 대비 '+v.toFixed(0)+'%'),v=>v==null?'-':short(Math.exp(v)*1e8)+'원',v=>v==null?'-':short(Math.exp(v)*1e8)+'원',v=>v==null?'-':v.toFixed(1)+'%',v=>v==null?'-':v.toFixed(0)+'%',v=>v==null?'-':'시초 평균 '+pctR(Math.exp(v)),v=>v==null?'-':'고가 평균 '+pctR(Math.exp(v)),v=>v?'코스피':'코스닥'];
+  const comps=R.comps.slice().sort((a,b)=>b.ld.localeCompare(a.ld));
+  return `<div class="card ihcard">${head}
+  <div class="ihtop">
+    <div class="ihbig"><div class="l">예상 시초가</div><div class="v">${px(R.open)}<small>원</small></div><div class="s"><b class="${R.open>=1?'pos':'neg'}">${pctR(R.open)}</b> · 범위 ${pctR(R.openR[0])} ~ ${pctR(R.openR[1])}</div>${listed?`<div class="act">실제 ${won(t.open)}원 (${pctR(t.open/t.p)})</div>`:''}</div>
+    <div class="ihbig hi"><div class="l">예상 고가</div><div class="v">${px(R.high)}<small>원</small></div><div class="s"><b class="pos">${pctR(R.high)}</b> · 범위 ${pctR(R.highR[0])} ~ ${pctR(R.highR[1])}</div>${listed?`<div class="act">실제 ${won(t.high)}원 (${pctR(t.high/t.p)})</div>`:''}</div>
+    <div class="ihacc"><div class="l">과거 데이터 검증 <span class="mut">(${R.T.n}종목)</span></div>
+      <div>시초 평균 오차 <b>±${R.T.mae.o.toFixed(0)}%p</b> · ±10% 적중 ${R.T.hit.o.toFixed(0)}%</div>
+      <div>고가 평균 오차 <b>±${R.T.mae.h.toFixed(0)}%p</b> · ±10% 적중 ${R.T.hit.h.toFixed(0)}%</div>
+      <div class="mut" style="font-size:11px;margin-top:4px">회귀식 시초 ${pctR(R.ridge.o)} / 고가 ${pctR(R.ridge.h)} · 유사종목 시초 ${pctR(R.knn.o)} / 고가 ${pctR(R.knn.h)}의 평균</div></div>
+  </div>
+  <div class="ihgrid">
+    <div><div class="ihsub">매도가능 주체 <span class="mut">· 상장일 유통가능 ${t.free?won(t.free)+'주':'-'}${fa?' · '+short(fa)+'원':''}${t.post&&t.free?' · 전체의 '+(t.free/t.post*100).toFixed(1)+'%':''}</span></div>
+      ${ft?`<div class="ihbar">${segs.map(s=>`<i style="width:${s[3]/ft*100}%;background:${s[2]}" title="${esc(s[1])} ${won(s[3])}주"></i>`).join('')}</div>
+      <div class="ihleg">${segs.map(s=>`<div><i style="background:${s[2]}"></i><span>${esc(s[1])}</span><b>${won(s[3])}주</b><em>${(s[3]/ft*100).toFixed(0)}% · ${short(s[3]*t.p)}원</em></div>`).join('')}</div>
+      <div class="mut" style="font-size:11px;margin-top:6px">${t.dartOk?`기관 확약은 <b>배정 후</b> 기준(DART 증권발행실적보고서): 확약 ${t.lockB}% · 미확약 ${won(t.instFree)}주`:'배정 후 확약이 아직 공시되지 않아 <b>수요예측 신청 기준</b>으로 계산했어요 (상장 3~7일 전 공시)'}</div>`
+      :'<div class="mut" style="font-size:12px">유통가능물량 표를 찾지 못했어요.</div>'}
+    </div>
+    <div><div class="ihsub">이 종목 지표</div><table class="ihf">${IH_F.map((n,i)=>`<tr><td>${n}</td><td>${fmtF[i](fv[i])}</td></tr>`).join('')}</table></div>
+  </div>
+  <div class="ihsub" style="margin-top:14px">가장 비슷했던 과거 종목</div>
+  <div class="tw"><table class="sctbl"><thead><tr><th>종목</th><th>상장일</th><th class="num">기관경쟁률</th><th class="num">확약(배정후)</th><th class="num">유통금액</th><th class="num">시초</th><th class="num">고가</th></tr></thead><tbody>
+  ${comps.map(r=>`<tr><td><b>${esc(r.name)}</b> <span class="mut" style="font-size:11px">${esc(ihSect(r.ind))}</span></td><td>${md(r.ld)}</td><td class="num">${r.inst?won(Math.round(r.inst))+':1':'-'}</td><td class="num">${r.lockB!=null?r.lockB+'%':'-'}</td><td class="num">${r.free&&r.p?short(r.free*r.p):'-'}</td><td class="num ${r.open>=r.p?'pos':'neg'}">${pctR(r.open/r.p)}</td><td class="num pos">${pctR(r.high/r.p)}</td></tr>`).join('')}</tbody></table></div>
+  <div class="mut" style="font-size:11px;margin-top:8px">최근 ${ihWin}년 신규상장(스팩 제외) ${R.T.n}종목으로 학습 · 데이터 ${H.upd?md(H.upd.slice(0,10))+' 갱신':''} · 출처 38커뮤니케이션, 네이버 증권, DART · 과거 패턴에 기반한 참고치이며 실제 주가를 보장하지 않아요.</div>
+  </div>`;
+}
+
+function ihGetPred(c){const tn=ihTargetNo(c),tg=tn&&S.ipohist.targets&&S.ipohist.targets[tn.no],t=tg&&tg.r;if(!t)return null;t.p=+c.price||t.p;t.ld=c.listDate||t.ld;return ihPredict(t,ihWin)}
 
 /* ================= 백업 ================= */
 function openBackup(){
@@ -2778,6 +2960,8 @@ document.addEventListener('click',e=>{
     case 'sc-sell':editSale(scF.id,null,{acct:el.dataset.acct,qty:el.dataset.q?+el.dataset.q:'',price:el.dataset.price?+el.dataset.price:''});break;
     case 'sc-sale':editSale(scF.id,el.dataset.id);break;
     case 'sc-pred-add':editPred(scF.id);break;
+    case 'ih-win':ihWin=+el.dataset.v;try{localStorage.setItem('pdash_ihwin',ihWin)}catch(err){}renderAll();break;
+    case 'ih-sync':ihSync(true);break;
     case 'sc-res':editResult(scF.id);break;
     case 'sc-past':scF.past=!scF.past;renderAll();break;
     case 'sc-ptoggle':scF.pOpen=!scF.pOpen;try{localStorage.setItem('pdash_scprice',scF.pOpen?'1':'0')}catch(err){}renderAll();break;

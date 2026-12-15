@@ -49,7 +49,7 @@ function parseFloat38(html) {
   const tbls = []; let k = 0;
   while ((k = html.indexOf('<table', k)) >= 0) {
     const e = html.indexOf('</table>', k); if (e < 0) break;
-    const seg = html.slice(k, e); if (/유통가능물량/.test(seg) && /총계/.test(seg)) tbls.push(seg); k = e + 8;
+    const seg = html.slice(k, e); if (/유통\s*가능/.test(seg) && /(총\s*계|합\s*계)/.test(seg) && /매각\s*제한|보호\s*예수/.test(seg)) tbls.push(seg); k = e + 8;
   }
   if (!tbls.length) return null;
   // 중첩 표가 있으면 가장 안쪽(짧은) 것을 사용
@@ -60,7 +60,7 @@ function parseFloat38(html) {
   const FI = /벤처|신기술|투자조합|전문투자자|창업투자|PEF|사모|기관|자산운용|증권|캐피탈|은행|보험|펀드|투자/;
   for (const c of rows) {
     if (!c.length) continue;
-    if (/^총\s*계$/.test(c[0])) { totalAfter = num(c[3]); total = num(c[5]); totalFree = num(c[7]); continue; }
+    if (/^(총\s*계|합\s*계)$/.test(c[0])) { totalAfter = num(c[3]); total = num(c[5]); totalFree = num(c[7]); continue; }
     if (c.some((x) => /^소\s*계$/.test(x))) continue;
     if (c.length < 11) continue;
     const L = c.length;
@@ -68,9 +68,9 @@ function parseFloat38(html) {
     const name = c[L - 11], rel = c[L - 10];
     const after = num(c[L - 7]) || 0, lock = num(c[L - 5]) || 0, free = num(c[L - 3]) || 0;
     let key;
-    if (/공모주주/.test(name)) key = 'ipo';
+    if (/공모\s*주주/.test(name)) key = 'ipo';
     else if (/우리사주조합\(공모\)|우리사주.*공모/.test(name)) key = 'esop';
-    else if (/상장주선인/.test(name + cat)) key = 'under';
+    else if (/상장주선인|의무인수/.test(name + cat + rel)) key = 'under';
     else if (/최대주주/.test(cat)) key = 'major';
     else if (FI.test(rel)) key = 'fi';
     else key = 'etc';
