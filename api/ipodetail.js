@@ -21,7 +21,7 @@ export default async function handler(req, res) {
       out.ohlc = await dayOHLC(code, listDate);
     }
     if (q.dart === '1' && name) {
-      try { out.dart = await dartAllot({ name, code, listDate }); } catch (e) { out.dart = { error: String(e.message || e) }; }
+      try { out.dart = await dartAllot({ name, code, listDate, debug: q.debug === '1' }); } catch (e) { out.dart = { error: String(e.message || e) }; }
     }
     const listed = out.ohlc && out.ohlc.high;
     send(res, 200, out, listed ? 86400 : 1800, listed ? 604800 : 3600);

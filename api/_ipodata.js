@@ -175,7 +175,7 @@ const docText = (buf) => {
 };
 const lineNums = (line) => (line.match(/-?[\d,]+(?:\.\d+)?/g) || []).map((v) => Number(v.replace(/,/g, ''))).filter((v) => Number.isFinite(v));
 
-export async function dartAllot({ name, code, listDate }) {
+export async function dartAllot({ name, code, listDate, debug }) {
   const key = process.env.DART_API_KEY; if (!key) return { error: 'no-key' };
   const base = new Date((listDate || new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)) + 'T00:00:00Z');
   const fmt = (d) => d.toISOString().slice(0, 10).replace(/-/g, '');
@@ -196,6 +196,7 @@ export async function dartAllot({ name, code, listDate }) {
   // 기관 의무보유확약 기간별 배정현황 — '미확약'과 '계' 행의 마지막 (수량, 비중)
   const si = lines.findIndex((l) => /의무보유확약\s*기간별\s*배정/.test(l.replace(/\s*\|\s*/g, ' ')));
   const res = { rcept_no: rpt.rcept_no, report: rpt.report_nm, corp: corp.corp };
+  if (debug) { const k = txt.search(/확약/); res.debug = { files: Object.keys(files), len: txt.length, si, around: txt.slice(Math.max(0, k - 1500), k + 2500), head: txt.slice(0, 600) }; }
   if (si >= 0) {
     const seg = lines.slice(si, si + 60);
     const pick = (re) => { const l = seg.find((x) => re.test(x.replace(/[|\s]/g, ''))); if (!l) return null; const n = lineNums(l.replace(/^[^|]*\|/, '')); return n.length >= 2 ? n[n.length - 2] : null; };
