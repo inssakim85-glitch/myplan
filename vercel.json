@@ -44,5 +44,8 @@
     "api/ipodetail.js": {
       "maxDuration": 40
     }
-  }
+  },
+  "regions": [
+    "icn1"
+  ]
 }

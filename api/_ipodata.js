@@ -163,7 +163,7 @@ let CORP = null, corpAt = 0;
 const normCorp = (s) => String(s || '').replace(/\(주\)|㈜|주식회사|\s+/g, '').toUpperCase();
 async function corpMap(key) {
   if (CORP && Date.now() - corpAt < 6 * 3600e3) return CORP;
-  const files = unzip(await fetchBin(`${DART}/corpCode.xml?crtfc_key=${key}`, 25000));
+  const files = unzip(await fetchBin(`${DART}/corpCode.xml?crtfc_key=${key}`, 20000));
   const xml = Object.values(files)[0].toString('utf8');
   const m = new Map(); const re = /<corp_code>(\d+)<\/corp_code>\s*<corp_name>([^<]*)<\/corp_name>(?:\s*<corp_eng_name>[^<]*<\/corp_eng_name>)?\s*<stock_code>([^<]*)<\/stock_code>\s*<modify_date>(\d+)/g; let x;
   while ((x = re.exec(xml))) { const k = normCorp(x[2]); const arr = m.get(k) || []; arr.push({ corp: x[1], stock: x[3].trim(), mod: x[4] }); m.set(k, arr); }
@@ -171,7 +171,7 @@ async function corpMap(key) {
 }
 const docText = (buf) => {
   let s = buf.toString('utf8'); if (/�/.test(s.slice(0, 5000))) s = new TextDecoder('euc-kr').decode(buf);
-  return s.replace(/<\/(TR|tr|P|p|TITLE|title)>/g, '\n').replace(/<(TD|td|TH|th|TE|te|TU|tu)\b[^>]*>/g, ' | ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/&amp;/g, '&').replace(/[ \t]+/g, ' ');
+  return s.replace(/[\r\n]+/g, ' ').replace(/<\/(TR|tr|P|p|TITLE|title|SECTION-1|SECTION-2)>/g, '\n').replace(/<(TD|td|TH|th|TE|te|TU|tu)\b[^>]*>/g, ' | ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/&amp;/g, '&').replace(/[ \t]+/g, ' ');
 };
 const lineNums = (line) => (line.match(/-?[\d,]+(?:\.\d+)?/g) || []).map((v) => Number(v.replace(/,/g, ''))).filter((v) => Number.isFinite(v));
 
@@ -181,8 +181,21 @@ export async function dartAllot({ name, code, listDate, debug }) {
   const fmt = (d) => d.toISOString().slice(0, 10).replace(/-/g, '');
   const bgn = fmt(new Date(base.getTime() - 21 * 864e5)), end = fmt(new Date(Math.min(base.getTime() + 2 * 864e5, Date.now() + 9 * 3600e3)));
   const target = normCorp(name);
+  const corpTried = () => false;
   let rpt = null;
-  for (let page = 1; page <= 8 && !rpt; page++) {
+  try {
+    const map = await corpMap(key);
+    let cands = map.get(target) || [];
+    if (code) { const c2 = cands.filter((c) => c.stock === code); if (c2.length) cands = c2; }
+    cands.sort((a, b) => b.mod.localeCompare(a.mod));
+    const bgn2 = fmt(new Date(base.getTime() - 60 * 864e5));
+    for (const c of cands.slice(0, 3)) {
+      const j = JSON.parse(await fetchText(`${DART}/list.json?crtfc_key=${key}&corp_code=${c.corp}&bgn_de=${bgn2}&end_de=${end}&page_count=100`, { timeout: 8000 }));
+      rpt = (j.list || []).filter((x) => /증권발행실적보고서/.test(x.report_nm)).sort((a, b) => b.rcept_no.localeCompare(a.rcept_no))[0] || null;
+      if (rpt) break;
+    }
+  } catch (e) { /* 기업코드 파일을 못 받으면 공시 목록 검색으로 */ }
+  for (let page = 1; page <= 8 && !rpt && !corpTried(); page++) {
     const j = JSON.parse(await fetchText(`${DART}/list.json?crtfc_key=${key}&bgn_de=${bgn}&end_de=${end}&pblntf_ty=C&page_no=${page}&page_count=100`, { timeout: 8000 }));
     if (j.status && j.status !== '000') { if (j.status === '013') break; return { error: 'dart-' + j.status + ' ' + (j.message || '') }; }
     rpt = (j.list || []).filter((x) => /증권발행실적보고서/.test(x.report_nm) && (normCorp(x.corp_name) === target || (code && x.stock_code === code))).sort((a, b) => b.rcept_no.localeCompare(a.rcept_no))[0] || null;
