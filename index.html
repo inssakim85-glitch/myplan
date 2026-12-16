@@ -576,6 +576,7 @@ html.m .scrow2,html.t .scrow2{grid-template-columns:1fr}
 .ihprog{display:flex;flex-direction:column;gap:6px;font-size:13px;padding:6px 2px}.ihprog .si-b{height:8px}
 .pdtag.ih{color:#0369a1;background:#e0f2fe}
 html.m .ihtop,html.t .ihtop{grid-template-columns:1fr}html.m .ihgrid,html.t .ihgrid{grid-template-columns:1fr}html.m .ihleg div{grid-template-columns:12px 1fr auto}html.m .ihleg em{display:none}
+.ihwhy{margin-top:14px;background:#f8fafc;border:1px solid #e6ebf3;border-radius:12px;padding:10px 14px}.ihwhy ol{margin:6px 0 0;padding-left:20px;font-size:13px;line-height:1.65}.ihwhy li{margin-bottom:6px}.ihwt{margin-top:6px;font-size:12.5px}.ihwt td,.ihwt th{padding:5px 8px}
 </style>
 </head>
 <body>
@@ -2244,7 +2245,13 @@ function predJudge(pr,P){
   return {diff,ok,txt:ok?'적중':diff>0?'높게 봄':'낮게 봄',cls:ok?'ok':diff>0?'hi':'lo',pp:P?(pr.high-pr.actual)/P*100:null};
 }
 function predAutoFill(c){
-  const q=c.code&&QUOTES[c.code];if(!q||!q.high||!quoteAt)return false;const t=todayS();
+  const t=todayS();
+  // 상장일이 지났는데 실제 고가가 비어 있으면 → 모아 둔 신규상장 데이터(네이버 일봉)에서 채움
+  if(c.listDate&&c.listDate<t&&(c.preds||[]).some(pr=>pr.date===c.listDate&&!pr.manual&&!pr.actual)){
+    const tn=ihTargetNo(c),row=tn&&S.ipohist&&((S.ipohist.rows||{})[tn.no]||((S.ipohist.targets||{})[tn.no]||{}).r);
+    if(row&&row.high){let ch=false;(c.preds||[]).forEach(pr=>{if(pr.date===c.listDate&&!pr.manual&&!pr.actual){pr.actual=row.high;pr.auto=1;ch=true}});if(ch)return true}
+  }
+  const q=c.code&&QUOTES[c.code];if(!q||!q.high||!quoteAt)return false;
   const qk=new Date(quoteAt+(540+new Date().getTimezoneOffset())*6e4);
   if(!(afterClose()&&fmtD(qk)===t&&qk.getHours()*60+qk.getMinutes()>=930))return false;
   let ch=false;if(c.listDate!==t)return false;
@@ -2370,7 +2377,7 @@ function renderSellCalc(){
 
 
 /* ================= 상장일 예상 (데이터 기반) ================= */
-const IH_VER=3;
+const IH_VER=4;
 let ihBusy=false,ihProg=null,ihWin=(()=>{try{return +localStorage.getItem('pdash_ihwin2')||2}catch(e){return 2}})();
 const IH_SECT=[['반도체',/반도체|전자부품|집적회로|웨이퍼/],['바이오·의료',/의약|바이오|의료|진단|생물|제약|헬스/],['소프트웨어·IT',/소프트웨어|정보서비스|통신|컴퓨터|데이터|인터넷|게임|플랫폼/],['2차전지·에너지',/전지|배터리|에너지|발전|전기|태양|수소|원자력/],['기계·장비',/기계|장비|로봇|자동차|운송|항공|선박|금속|부품/],['화학·소재',/화학|소재|플라스틱|고무|섬유|유리|세라믹/],['소비재·서비스',/식품|음료|화장품|의복|교육|광고|유통|소매|서비스|콘텐츠|영상|방송/]];
 const ihSect=ind=>{for(const [k,rx] of IH_SECT)if(rx.test(ind||''))return k;return '기타'};
@@ -2380,7 +2387,7 @@ function ihRowFrom(L,d){
   const instF=(da&&da.final&&da.final.inst)||d.allotInst||null,ret=(da&&da.final&&da.final.retail)||d.allotRetail||null;
   const lockAfter=da&&da.lockAfter!=null?da.lockAfter:null;
   const instFree=da&&da.lock&&da.lock.none!=null?da.lock.none:(instF!=null&&d.lockApply!=null?Math.round(instF*(1-d.lockApply/100)):null);
-  const r={no:L.no,name:d.name||L.name,mk:(d.market||L.market||'코스닥'),ld:L.listDate||d.listDate,p:d.price||L.price,bl:d.bandLow,bh:d.bandHigh,inst:d.instComp,sub:d.subComp,lockA:d.lockApply,lockB:lockAfter,
+  const r={no:L.no,name:d.name||L.name,mk:(d.market||L.market||'코스닥'),ld:L.listDate||d.listDate,p:d.price||L.price,bl:d.bandLow,bh:d.bandHigh,inst:d.instComp,sub:d.subComp,subP:d.subProp||null,v:IH_VER,lockA:d.lockApply,lockB:lockAfter,
     off:d.offerShares,old:d.oldShares||0,amt:d.offerAmt,ind:d.industry,code:d.code,lead:d.leads,
     post:f&&f.postShares||null,major:g?g.major.free:null,fi:g?g.fi.free:null,etc:g?g.etc.free:null,ipo38:g?g.ipo.free:null,instFree,ret,instF,
     open:(d.ohlc&&d.ohlc.open)||L.open||null,high:d.ohlc&&d.ohlc.high||null,close:d.ohlc&&d.ohlc.close||null,at:todayS(),dartOk:!!da,lk:da&&da.lock||null};
@@ -2398,7 +2405,7 @@ function ihAdj(r,L){
   r.open=+L.open;if(r.high)r.high=Math.round(r.high*f);r.close=L.close1?+L.close1:(r.close?Math.round(r.close*f):null);r.adj=+f.toFixed(4);return true;
 }
 async function ihFetchDetail(no,o={}){
-  const q=new URLSearchParams({no,dart:'1',...(o.ohlc?{ohlc:'1'}:{}),...(o.name?{name:o.name}:{}),...(o.listDate?{listDate:o.listDate}:{}),...(o.code?{code:o.code}:{})});
+  const q=new URLSearchParams({no,v:'4',dart:'1',...(o.ohlc?{ohlc:'1'}:{}),...(o.name?{name:o.name}:{}),...(o.listDate?{listDate:o.listDate}:{}),...(o.code?{code:o.code}:{})});
   const r=await fetch('/api/ipodetail?'+q);const j=await r.json();if(!r.ok)throw new Error(j.detail||j.error||'조회 실패');return j;
 }
 async function ihSync(full){
@@ -2409,7 +2416,7 @@ async function ihSync(full){
     for(let p=1;p<=14;p++){const j=await fetch('/api/ipohist?page='+p).then(r=>r.json());const rs=j.rows||[];list.push(...rs);if(!rs.length||rs[rs.length-1].listDate<cut)break;if(!full&&H().upd&&rs[rs.length-1].listDate<fmtD(addDays(new Date(),-40)))break}
     list=list.filter(x=>x.no&&x.listDate>=cut&&x.listDate<=t);
     let fixed=0;for(const x of list){if(ihAdj(H().rows[x.no],x))fixed++}if(fixed)save('ipohist');
-    const need=list.filter(x=>{const r=H().rows[x.no];return !r||!r.high||(!r.dartOk&&ihDays(r.at||'2000-01-01',t)>=7&&ihDays(x.listDate,t)<120)});
+    const need=list.filter(x=>{const r=H().rows[x.no];return !r||!r.high||(!r.sub&&(r.v||0)<IH_VER)||(!r.dartOk&&ihDays(r.at||'2000-01-01',t)>=7&&ihDays(x.listDate,t)<120)});
     ihProg={step:'상세',done:0,total:need.length};renderSC();
     let n=0;
     for(const x of need){
@@ -2516,8 +2523,26 @@ function ihCard(c){
   const fa=t.free&&t.p?t.free*t.p:null;
   const segs=[['fi','기존주주 · 벤처금융/기관','#8b5cf6',t.fi],['etc','기존주주 · 기타','#a78bfa',t.etc],['major','최대주주 등','#c4b5fd',t.major],['inst','기관 (미확약)','#0ea5e9',t.instFree],['ret','일반청약','#f97316',t.ret]].filter(s=>s[3]>0);
   const ft=sum(segs,s=>s[3]);
-  const fv=R.x,fmtF=[v=>v==null?'-':Math.exp(v).toFixed(0)+':1',v=>v==null?(t.lockA!=null?t.lockA+'% (신청)':'-'):v.toFixed(1)+'%',v=>v==null?'-':Math.exp(v).toFixed(0)+':1',v=>v==null?'-':(v>=0?'상단 '+(v>0?'초과 +'+v.toFixed(0)+'%':''):'상단 대비 '+v.toFixed(0)+'%'),v=>v==null?'-':short(Math.exp(v)*1e8)+'원',v=>v==null?'-':short(Math.exp(v)*1e8)+'원',v=>v==null?'-':v.toFixed(1)+'%',v=>v==null?'-':v.toFixed(0)+'%',v=>v==null?'-':'시초 평균 '+pctR(Math.exp(v)),v=>v==null?'-':'고가 평균 '+pctR(Math.exp(v)),v=>v?'코스피':'코스닥'];
+  const fv=R.x,fmtF=[v=>v==null?'-':Math.exp(v).toFixed(0)+':1',v=>v==null?(t.lockA!=null?t.lockA+'% (신청)':'-'):v.toFixed(1)+'%',v=>v==null?'-':Math.exp(v).toFixed(0)+':1'+(t.subP&&fv[2]===v?` <span class="mut">(비례 ${won(Math.round(t.subP))}:1)</span>`:''),v=>v==null?'-':(v>=0?'상단 '+(v>0?'초과 +'+v.toFixed(0)+'%':''):'상단 대비 '+v.toFixed(0)+'%'),v=>v==null?'-':short(Math.exp(v)*1e8)+'원',v=>v==null?'-':short(Math.exp(v)*1e8)+'원',v=>v==null?'-':v.toFixed(1)+'%',v=>v==null?'-':v.toFixed(0)+'%',v=>v==null?'-':'시초 평균 '+pctR(Math.exp(v)),v=>v==null?'-':'고가 평균 '+pctR(Math.exp(v)),v=>v?'코스피':'코스닥'];
   const comps=R.comps.slice().sort((a,b)=>b.ld.localeCompare(a.ld));
+  /* 예상 근거: 회귀식에서 각 지표가 평균 대비 얼마나 올리고 내렸는지 */
+  const lab=i=>R.spac&&i===8?'최근 스팩 시초 분위기':R.spac&&i===9?'최근 스팩 고가 흐름':IH_F[i];
+  const zo=R.T.mo.z(fv),zh=R.T.mh.z(fv);
+  const fx=fv.map((v,i)=>({i,v,co:R.T.mo.w[i]*zo[i],ch:R.T.mh.w[i]*zh[i]})).filter(f=>f.v!=null&&!(R.spac&&[3,7].includes(f.i))&&(Math.abs(f.co)+Math.abs(f.ch))>0.01)
+    .sort((a,b)=>(Math.abs(b.co)+Math.abs(b.ch))-(Math.abs(a.co)+Math.abs(a.ch))).slice(0,6);
+  const miss=fv.map((v,i)=>v==null&&!(R.spac&&[3,7,9].includes(i))?lab(i):null).filter(Boolean);
+  const eff=c=>{const p=(Math.exp(c)-1)*100;return `<span class="${p>=0?'pos':'neg'}">${p>=0?'▲':'▼'} ${Math.abs(p).toFixed(0)}%</span>`};
+  const up=fx.filter(f=>f.co+f.ch>0).slice(0,3).map(f=>lab(f.i)),dn=fx.filter(f=>f.co+f.ch<0).slice(0,3).map(f=>lab(f.i));
+  const why=`<div class="ihwhy"><div class="ihsub">예상 근거</div>
+    <ol>
+      <li><b>출발점</b> — 최근 ${ihWin}년 ${R.spac?'스팩':'신규상장'} ${R.T.n}종목의 평균 수준: 시초 ${pctR(Math.exp(R.T.mo.ym))} · 고가 ${pctR(Math.exp(R.T.mh.ym))}</li>
+      <li><b>이 종목 특징으로 조정 (회귀식)</b> — ${up.length?'올린 요인: '+up.join(', '):''}${up.length&&dn.length?' / ':''}${dn.length?'내린 요인: '+dn.join(', '):''}${!up.length&&!dn.length?'평균과 큰 차이 없음':''} → 시초 ${pctR(R.ridge.o)} · 고가 ${pctR(R.ridge.h)}
+        ${fx.length?`<div class="tw"><table class="sctbl ihwt"><thead><tr><th>지표</th><th class="num">이 종목</th><th class="num">과거 평균</th><th class="num">시초 영향</th><th class="num">고가 영향</th></tr></thead><tbody>
+        ${fx.map(f=>`<tr><td>${lab(f.i)}</td><td class="num">${fmtF[f.i](f.v)}</td><td class="num mut">${f.i===10?'-':fmtF[f.i](R.T.mo.mu[f.i])}</td><td class="num">${eff(f.co)}</td><td class="num">${eff(f.ch)}</td></tr>`).join('')}</tbody></table></div>`:''}
+        ${miss.length?`<div class="mut" style="font-size:11px">자료가 없어 평균으로 처리: ${miss.join(', ')}</div>`:''}</li>
+      <li><b>비슷한 과거 종목 5개</b> (${comps.map(r=>esc(r.name)).join(', ')})의 중간값: 시초 ${pctR(R.knn.o)} · 고가 ${pctR(R.knn.h)}</li>
+      <li><b>최종</b> — 회귀식과 유사종목 결과를 반반 평균 → 시초 ${pctR(R.open)} · 고가 ${pctR(R.high)}. 고가는 시초보다 낮지 않게 맞추고, 공모가의 0.6~4배 안으로 제한해요. 범위는 과거 검증 오차(±1 표준편차)예요.</li>
+    </ol></div>`;
   return `<div class="card ihcard">${head}
   <div class="ihtop">
     <div class="ihbig"><div class="l">예상 시초가</div><div class="v">${px(R.open)}<small>원</small></div><div class="s"><b class="${R.open>=1?'pos':'neg'}">${pctR(R.open)}</b> · 범위 ${pctR(R.openR[0])} ~ ${pctR(R.openR[1])}</div>${listed?`<div class="act">실제 ${won(t.open)}원 (${pctR(t.open/t.p)})</div>`:''}</div>
@@ -2537,6 +2562,7 @@ function ihCard(c){
     </div>
     <div><div class="ihsub">이 종목 지표</div><table class="ihf">${IH_F.map((n,i)=>R.spac&&[3,7,9].includes(i)?'':`<tr><td>${R.spac&&i===8?'최근 스팩 분위기':n}</td><td>${fmtF[i](fv[i])}</td></tr>`).join('')}</table></div>
   </div>
+  ${why}
   <div class="ihsub" style="margin-top:14px">가장 비슷했던 과거 종목</div>
   <div class="tw"><table class="sctbl"><thead><tr><th>종목</th><th>상장일</th><th class="num">기관경쟁률</th><th class="num">확약(배정후)</th><th class="num">유통금액</th><th class="num">시초</th><th class="num">고가</th></tr></thead><tbody>
   ${comps.map(r=>`<tr><td><b>${esc(r.name)}</b> <span class="mut" style="font-size:11px">${esc(R.spac?"스팩":ihSect(r.ind))}</span></td><td>${md(r.ld)}</td><td class="num">${r.inst?won(Math.round(r.inst))+':1':'-'}</td><td class="num">${r.lockB!=null?r.lockB+'%':'-'}</td><td class="num">${r.free&&r.p?short(r.free*r.p):'-'}</td><td class="num ${r.open>=r.p?'pos':'neg'}">${pctR(r.open/r.p)}</td><td class="num pos">${pctR(r.high/r.p)}</td></tr>`).join('')}</tbody></table></div>

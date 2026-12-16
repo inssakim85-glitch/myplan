@@ -96,7 +96,8 @@ export function parseDetail38(html) {
   const total = num(g(/총공모주식수\s+([\d,]+)\s*주/));
   const fl = parseFloat38(html);
   const instC = g(/기관경쟁률\s+([\d,.]+)\s*:\s*1/);
-  const subC = g(/청약경쟁률\s+([\d,.]+)\s*:\s*1/);
+  const subC = g(/청약경쟁률\s+([\d,.]+)\s*(?::\s*1|\(|비례|$)/m);
+  const subProp = g(/청약경쟁률[^\n]{0,40}?비례\s*([\d,.]+)\s*:\s*1/);
   return {
     name: g(/종목명\s+(.+?)\s+진행상황/),
     code: g(/종목코드\s+([0-9A-Z]{6})/),
@@ -109,6 +110,7 @@ export function parseDetail38(html) {
     offerAmt: num(g(/공모금액\s*:?\s*([\d,]+)\s*\(백만원\)/)),
     instComp: instC ? num(instC) : null,
     subComp: subC ? num(subC) : null,
+    subProp: subProp ? num(subProp) : null,
     lockApply: num(g(/의무보유확약\s+([\d.]+)\s*%/)),
     allotInst: gg(/기관투자자\s*등?\s+([\d,]+)\s*주/), allotRetail: gg(/일반청약자\s+([\d,]+)\s*주/), allotEsop: gg(/우리사주조합\s+([\d,]+)\s*주/),
     leads: g(/주간사\s+(.+?)\s+주식수\s*:/),
