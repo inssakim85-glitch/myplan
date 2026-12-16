@@ -43,6 +43,9 @@
     },
     "api/ipodetail.js": {
       "maxDuration": 40
+    },
+    "api/mktidx.js": {
+      "maxDuration": 30
     }
   },
   "regions": [

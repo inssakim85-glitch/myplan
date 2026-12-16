@@ -577,6 +577,8 @@ html.m .scrow2,html.t .scrow2{grid-template-columns:1fr}
 .pdtag.ih{color:#0369a1;background:#e0f2fe}
 html.m .ihtop,html.t .ihtop{grid-template-columns:1fr}html.m .ihgrid,html.t .ihgrid{grid-template-columns:1fr}html.m .ihleg div{grid-template-columns:12px 1fr auto}html.m .ihleg em{display:none}
 .ihwhy{margin-top:14px;background:#f8fafc;border:1px solid #e6ebf3;border-radius:12px;padding:10px 14px}.ihwhy ol{margin:6px 0 0;padding-left:20px;font-size:13px;line-height:1.65}.ihwhy li{margin-bottom:6px}.ihwt{margin-top:6px;font-size:12.5px}.ihwt td,.ihwt th{padding:5px 8px}
+.ihme td{background:#f0f9ff;border-bottom:2px solid #bae6fd}
+.ihnear td{background:#fef9c3}.ihnear-k{display:inline-block;width:10px;height:10px;border-radius:3px;background:#fde68a;vertical-align:-1px}
 </style>
 </head>
 <body>
@@ -2481,7 +2483,8 @@ function ihTrain(beforeLd,years,spac){
   const mo=ihFit(X,yo),mh=ihFit(X,yh);
   // 검증: 한 종목씩 빼고 예측 (leave-one-out)
   const ev=[];for(let i=0;i<all.length;i++){const Xi=X.filter((_,k)=>k!==i),yoi=yo.filter((_,k)=>k!==i),yhi=yh.filter((_,k)=>k!==i);
-    const a=ihFit(Xi,yoi),b=ihFit(Xi,yhi);const po=(a.pred(X[i])+ihKnn(a,Xi,yoi,X[i]).v)/2,ph=(b.pred(X[i])+ihKnn(b,Xi,yhi,X[i]).v)/2;
+    const a=ihFit(Xi,yoi),b=ihFit(Xi,yhi);let ko2,kh2;if(spac){const rc=ihRecent(all,all[i].ld,3);ko2=rc.length?ihMedOf(rc.map(r=>Math.log(r.open/r.p))):a.pred(X[i]);kh2=rc.length?ihMedOf(rc.map(r=>Math.log(r.high/r.p))):b.pred(X[i])}else{ko2=ihKnn(a,Xi,yoi,X[i]).v;kh2=ihKnn(b,Xi,yhi,X[i]).v}
+    const po=(a.pred(X[i])+ko2)/2,ph=(b.pred(X[i])+kh2)/2;
     const md=a=>{const s=[...a].sort((p,q)=>p-q);return s[s.length>>1]};
     ev.push({o:[Math.exp(po),Math.exp(yo[i])],h:[Math.exp(ph),Math.exp(yh[i])],bo:[Math.exp(md(yoi)),Math.exp(yo[i])],bh:[Math.exp(md(yhi)),Math.exp(yh[i])]})}
   const rm=k=>Math.sqrt(ev.reduce((s,e)=>s+Math.log(e[k][0]/e[k][1])**2,0)/ev.length);
@@ -2490,17 +2493,21 @@ function ihTrain(beforeLd,years,spac){
   return {all,X,yo,yh,mo,mh,err:{o:rm('o'),h:rm('h')},mae:{o:mae('o'),h:mae('h')},base:{o:mae('bo'),h:mae('bh')},hit:{o:hit('o'),h:hit('h')},n:all.length};
 }
 const _ihCache={};
+/* 스팩: 직전에 상장한 스팩 n개 (최근 것부터) */
+function ihRecent(all,ld,n){return all.filter(r=>r.ld<ld).sort((a,b)=>b.ld.localeCompare(a.ld)).slice(0,n)}
+const ihMedOf=a=>{const s=a.filter(v=>v!=null).sort((p,q)=>p-q);return s.length?s[s.length>>1]:null};
 function ihPredict(t,years){
   if(ihIsSpac(t)&&!t.free&&t.instFree!=null&&t.ret)t.free=t.instFree+t.ret;
   const key=t.no+'|'+years+'|'+ihIsSpac(t)+'|'+Object.keys(S.ipohist.rows||{}).length+'|'+(S.ipohist.upd||'')+'|'+JSON.stringify([t.inst,t.sub,t.lockB,t.free,t.p]);
   if(_ihCache[key])return _ihCache[key];
   const sp=ihIsSpac(t);const T=ihTrain(t.ld||todayS(),years,sp);if(!T)return null;
   const x=ihFeat(t,T.all.concat([t]));
-  const ko=ihKnn(T.mo,T.X,T.yo,x),kh=ihKnn(T.mh,T.X,T.yh,x);
+  let ko=ihKnn(T.mo,T.X,T.yo,x),kh=ihKnn(T.mh,T.X,T.yh,x),recent=null;
+  if(sp){recent=ihRecent(T.all,t.ld||todayS(),6);const r3=recent.slice(0,3);if(r3.length){ko={v:ihMedOf(r3.map(r=>Math.log(r.open/r.p))),idx:[]};kh={v:ihMedOf(r3.map(r=>Math.log(r.high/r.p))),idx:[]}}}
   const clamp=v=>Math.min(4,Math.max(0.6,v));
   const lo=(T.mo.pred(x)+ko.v)/2,lh=(T.mh.pred(x)+kh.v)/2;
   const res={T,x,spac:sp,open:clamp(Math.exp(lo)),high:clamp(Math.max(Math.exp(lh),Math.exp(lo))),openR:[clamp(Math.exp(lo-T.err.o)),clamp(Math.exp(lo+T.err.o))],highR:[clamp(Math.exp(lh-T.err.h)),clamp(Math.exp(lh+T.err.h))],
-    ridge:{o:clamp(Math.exp(T.mo.pred(x))),h:clamp(Math.exp(T.mh.pred(x)))},knn:{o:clamp(Math.exp(ko.v)),h:clamp(Math.exp(kh.v))},comps:ko.idx.map(i=>T.all[i])};
+    ridge:{o:clamp(Math.exp(T.mo.pred(x))),h:clamp(Math.exp(T.mh.pred(x)))},knn:{o:clamp(Math.exp(ko.v)),h:clamp(Math.exp(kh.v))},comps:ko.idx.map(i=>T.all[i]),recent};
   _ihCache[key]=res;return res;
 }
 /* --- 화면 --- */
@@ -2527,21 +2534,25 @@ function ihCard(c){
   const comps=R.comps.slice().sort((a,b)=>b.ld.localeCompare(a.ld));
   /* 예상 근거: 회귀식에서 각 지표가 평균 대비 얼마나 올리고 내렸는지 */
   const lab=i=>R.spac&&i===8?'최근 스팩 시초 분위기':R.spac&&i===9?'최근 스팩 고가 흐름':IH_F[i];
-  const zo=R.T.mo.z(fv),zh=R.T.mh.z(fv);
-  const fx=fv.map((v,i)=>({i,v,co:R.T.mo.w[i]*zo[i],ch:R.T.mh.w[i]*zh[i]})).filter(f=>f.v!=null&&!(R.spac&&[3,7].includes(f.i))&&(Math.abs(f.co)+Math.abs(f.ch))>0.01)
+  // 기준점: 일반 종목은 과거 평균, 스팩은 과거 중간값 (확약처럼 몇 종목이 튀는 지표가 많아서)
+  const ref=R.spac?fv.map((_,j)=>ihMedOf(R.T.X.map(r=>r[j]))??R.T.mo.mu[j]):R.T.mo.mu;
+  const refLab=R.spac?'과거 중간값':'과거 평균';
+  const ctb=(m,v,j)=>v==null?0:m.w[j]*(v-ref[j])/m.sd[j];
+  const start={o:R.spac?R.T.mo.pred(ref):R.T.mo.ym,h:R.spac?R.T.mh.pred(ref):R.T.mh.ym};
+  const fx=fv.map((v,i)=>({i,v,co:ctb(R.T.mo,v,i),ch:ctb(R.T.mh,v,i)})).filter(f=>f.v!=null&&!(R.spac&&[3,7].includes(f.i))&&(Math.abs(f.co)+Math.abs(f.ch))>0.01)
     .sort((a,b)=>(Math.abs(b.co)+Math.abs(b.ch))-(Math.abs(a.co)+Math.abs(a.ch))).slice(0,6);
   const miss=fv.map((v,i)=>v==null&&!(R.spac&&[3,4,6,7,9].includes(i))?lab(i):null).filter(Boolean);
   const eff=c=>{const p=(Math.exp(c)-1)*100;return `<span class="${p>=0?'pos':'neg'}">${p>=0?'▲':'▼'} ${Math.abs(p).toFixed(0)}%</span>`};
   const up=fx.filter(f=>f.co+f.ch>0).slice(0,3).map(f=>lab(f.i)),dn=fx.filter(f=>f.co+f.ch<0).slice(0,3).map(f=>lab(f.i));
   const why=`<div class="ihwhy"><div class="ihsub">예상 근거</div>
     <ol>
-      <li><b>출발점</b> — 최근 ${ihWin}년 ${R.spac?'스팩':'신규상장'} ${R.T.n}종목의 평균 수준: 시초 ${pctR(Math.exp(R.T.mo.ym))} · 고가 ${pctR(Math.exp(R.T.mh.ym))}</li>
+      <li><b>출발점</b> — 최근 ${ihWin}년 ${R.spac?'스팩':'신규상장'} ${R.T.n}종목 기준, ${R.spac?'모든 지표가 중간값인 스팩이라면':'평균 수준'}: 시초 ${pctR(Math.exp(start.o))} · 고가 ${pctR(Math.exp(start.h))}</li>
       <li><b>이 종목 특징으로 조정 (회귀식)</b> — ${up.length?'올린 요인: '+up.join(', '):''}${up.length&&dn.length?' / ':''}${dn.length?'내린 요인: '+dn.join(', '):''}${!up.length&&!dn.length?'평균과 큰 차이 없음':''} → 시초 ${pctR(R.ridge.o)} · 고가 ${pctR(R.ridge.h)}
-        ${fx.length?`<div class="tw"><table class="sctbl ihwt"><thead><tr><th>지표</th><th class="num">이 종목</th><th class="num">과거 평균</th><th class="num">시초 영향</th><th class="num">고가 영향</th></tr></thead><tbody>
-        ${fx.map(f=>`<tr><td>${lab(f.i)}</td><td class="num">${fmtF[f.i](f.v)}</td><td class="num mut">${f.i===10?'-':fmtF[f.i](R.T.mo.mu[f.i])}</td><td class="num">${eff(f.co)}</td><td class="num">${eff(f.ch)}</td></tr>`).join('')}</tbody></table></div>`:''}
+        ${fx.length?`<div class="tw"><table class="sctbl ihwt"><thead><tr><th>지표</th><th class="num">이 종목</th><th class="num">${refLab}</th><th class="num">시초 영향</th><th class="num">고가 영향</th></tr></thead><tbody>
+        ${fx.map(f=>`<tr><td>${lab(f.i)}</td><td class="num">${fmtF[f.i](f.v)}</td><td class="num mut">${f.i===10?'-':fmtF[f.i](ref[f.i])}</td><td class="num">${eff(f.co)}</td><td class="num">${eff(f.ch)}</td></tr>`).join('')}</tbody></table></div>`:''}
         ${miss.length?`<div class="mut" style="font-size:11px">자료가 없어 평균으로 처리: ${miss.join(', ')}</div>`:''}</li>
-      <li><b>비슷한 과거 종목 5개</b> (${comps.map(r=>esc(r.name)).join(', ')})의 중간값: 시초 ${pctR(R.knn.o)} · 고가 ${pctR(R.knn.h)}</li>
-      <li><b>최종</b> — 회귀식과 유사종목 결과를 반반 평균 → 시초 ${pctR(R.open)} · 고가 ${pctR(R.high)}. 고가는 시초보다 낮지 않게 맞추고, 공모가의 0.6~4배 안으로 제한해요. 범위는 과거 검증 오차(±1 표준편차)예요.</li>
+      ${R.spac?`<li><b>직전에 상장한 스팩 3개</b> (${(R.recent||[]).slice(0,3).map(r=>esc(r.name)).join(', ')})의 중간값: 시초 ${pctR(R.knn.o)} · 고가 ${pctR(R.knn.h)} — 스팩은 최근 스팩 흐름을 따라가는 경향이 커서 이걸 써요</li>`:`<li><b>비슷한 과거 종목 5개</b> (${comps.map(r=>esc(r.name)).join(', ')})의 중간값: 시초 ${pctR(R.knn.o)} · 고가 ${pctR(R.knn.h)}</li>`}
+      <li><b>최종</b> — 회귀식과 ${R.spac?'최근 스팩':'유사종목'} 결과를 반반 평균 → 시초 ${pctR(R.open)} · 고가 ${pctR(R.high)}. 고가는 시초보다 낮지 않게 맞추고, 공모가의 0.6~4배 안으로 제한해요. 범위는 과거 검증 오차(±1 표준편차)예요.</li>
     </ol></div>`;
   return `<div class="card ihcard">${head}
   <div class="ihtop">
@@ -2551,7 +2562,7 @@ function ihCard(c){
       <div>시초 평균 오차 <b>±${R.T.mae.o.toFixed(0)}%p</b> · ±10% 적중 ${R.T.hit.o.toFixed(0)}%</div>
       <div>고가 평균 오차 <b>±${R.T.mae.h.toFixed(0)}%p</b> · ±10% 적중 ${R.T.hit.h.toFixed(0)}%</div>
       <div class="mut" style="font-size:11px">비교: 그냥 과거 중앙값으로 찍었을 때 오차 시초 ±${R.T.base.o.toFixed(0)}%p · 고가 ±${R.T.base.h.toFixed(0)}%p</div>
-      <div class="mut" style="font-size:11px;margin-top:4px">회귀식 시초 ${pctR(R.ridge.o)} / 고가 ${pctR(R.ridge.h)} · 유사종목 시초 ${pctR(R.knn.o)} / 고가 ${pctR(R.knn.h)}의 평균</div></div>
+      <div class="mut" style="font-size:11px;margin-top:4px">회귀식 시초 ${pctR(R.ridge.o)} / 고가 ${pctR(R.ridge.h)} · ${R.spac?'최근 스팩 3개':'유사종목'} 시초 ${pctR(R.knn.o)} / 고가 ${pctR(R.knn.h)}의 평균</div></div>
   </div>
   <div class="ihgrid">
     <div><div class="ihsub">매도가능 주체 <span class="mut">· 상장일 유통가능 ${t.free?won(t.free)+'주':'-'}${fa?' · '+short(fa)+'원':''}${t.post&&t.free?' · 전체의 '+(t.free/t.post*100).toFixed(1)+'%':''}</span></div>
@@ -2563,9 +2574,10 @@ function ihCard(c){
     <div><div class="ihsub">이 종목 지표</div><table class="ihf">${IH_F.map((n,i)=>R.spac&&[3,7,9].includes(i)?'':`<tr><td>${R.spac&&i===8?'최근 스팩 분위기':n}</td><td>${fmtF[i](fv[i])}</td></tr>`).join('')}</table></div>
   </div>
   ${why}
-  <div class="ihsub" style="margin-top:14px">가장 비슷했던 과거 종목</div>
-  <div class="tw"><table class="sctbl"><thead><tr><th>종목</th><th>상장일</th><th class="num">기관경쟁률</th><th class="num">확약(배정후)</th><th class="num">유통금액</th><th class="num">시초</th><th class="num">고가</th></tr></thead><tbody>
-  ${comps.map(r=>`<tr><td><b>${esc(r.name)}</b> <span class="mut" style="font-size:11px">${esc(R.spac?"스팩":ihSect(r.ind))}</span></td><td>${md(r.ld)}</td><td class="num">${r.inst?won(Math.round(r.inst))+':1':'-'}</td><td class="num">${r.lockB!=null?r.lockB+'%':'-'}</td><td class="num">${r.free&&r.p?short(r.free*r.p):'-'}</td><td class="num ${r.open>=r.p?'pos':'neg'}">${pctR(r.open/r.p)}</td><td class="num pos">${pctR(r.high/r.p)}</td></tr>`).join('')}</tbody></table></div>
+  <div class="ihsub" style="margin-top:14px">${R.spac?'최근 상장한 스팩 <span class="mut" style="font-weight:400">· <span class="ihnear-k"></span> 유통금액이 이번 종목과 ±20% 이내</span>':'가장 비슷했던 과거 종목'}</div>
+  <div class="tw"><table class="sctbl"><thead><tr><th>종목</th><th>상장일</th><th class="num">기관경쟁률</th><th class="num">청약경쟁률</th><th class="num">확약(배정후)</th><th class="num">유통금액</th><th class="num">시초</th><th class="num">고가</th></tr></thead><tbody>
+  <tr class="ihme"><td><b>${esc(t.name||c.name)}</b> <span class="tag" style="background:#e0f2fe;color:#0369a1">이번 종목</span></td><td>${t.ld?md(t.ld):'-'}</td><td class="num">${t.inst?won(Math.round(t.inst))+':1':'-'}</td><td class="num">${t.sub?won(Math.round(t.sub))+':1':'-'}</td><td class="num">${t.lockB!=null?t.lockB+'%':(t.lockA!=null?t.lockA+'% <span class="mut">(신청)</span>':'-')}</td><td class="num">${t.free&&t.p?short(t.free*t.p):'-'}</td><td class="num mut">-</td><td class="num mut">-</td></tr>
+  ${(R.spac?(R.recent||[]):comps).map(r=>`<tr class="${R.spac&&t.free&&t.p&&r.free&&r.p&&Math.abs(r.free*r.p/(t.free*t.p)-1)<=0.2?'ihnear':''}"><td><b>${esc(r.name)}</b>${R.spac?'':` <span class="mut" style="font-size:11px">${esc(ihSect(r.ind))}</span>`}</td><td>${md(r.ld)}</td><td class="num">${r.inst?won(Math.round(r.inst))+':1':'-'}</td><td class="num">${r.sub?won(Math.round(r.sub))+':1':'-'}</td><td class="num">${r.lockB!=null?r.lockB+'%':'-'}</td><td class="num">${r.free&&r.p?short(r.free*r.p):'-'}</td><td class="num ${r.open>=r.p?'pos':'neg'}">${pctR(r.open/r.p)}</td><td class="num pos">${pctR(r.high/r.p)}</td></tr>`).join('')}</tbody></table></div>
   <div class="mut" style="font-size:11px;margin-top:8px">최근 ${ihWin}년 ${R.spac?'스팩만':'신규상장(스팩 제외)'} ${R.T.n}종목으로 학습 · 데이터 ${H.upd?md(H.upd.slice(0,10))+' 갱신':''} · 출처 38커뮤니케이션, 네이버 증권, DART · 과거 패턴에 기반한 참고치이며 실제 주가를 보장하지 않아요.</div>
   </div>`;
 }
