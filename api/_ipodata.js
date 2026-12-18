@@ -223,3 +223,74 @@ export async function dartAllot({ name, code, listDate, debug }) {
   res.final = { esop: fin(/^우리사주조합\d/), inst: fin(/^기관투자자\d/), retail: fin(/^일반(투자자|청약자)\d/) };
   return res;
 }
+
+/* ================= 테마 =================
+   종목 테마: DART 증권신고서(투자설명서) 본문에서 키워드 빈도로 추정
+   주도 테마: 네이버 증권 '테마별 시세' 등락률 */
+export const THEME_KW = [
+  ['AI', /인공지능|\bAI\b|딥러닝|머신러닝|생성형|LLM/g, /인공지능|AI|챗봇|생성형|온디바이스/],
+  ['우주·위성', /위성|우주|발사체|지구관측/g, /우주|위성|항공/],
+  ['방산', /방산|방위산업|국방|무기체계|감시정찰/g, /방위산업|방산|전쟁/],
+  ['로봇', /로봇/g, /로봇/],
+  ['반도체', /반도체|웨이퍼|파운드리|HBM/g, /반도체|HBM|CXL|유리기판/],
+  ['2차전지', /2차전지|이차전지|배터리|양극재|음극재|전해질/g, /2차전지|리튬|전고체/],
+  ['바이오', /신약|임상시험|항체|바이오|치료제/g, /바이오|제약|신약|항암|비만/],
+  ['보안', /정보보안|사이버|해킹|보안솔루션|화이트해커/g, /보안/],
+  ['드론', /드론|무인기|UAM/g, /드론|UAM/],
+  ['자율주행', /자율주행|라이다|ADAS/g, /자율주행|라이다/],
+  ['디스플레이', /OLED|디스플레이/g, /OLED|디스플레이/],
+  ['전력·원전', /원전|원자력|SMR|변압기|전력기기|전력망/g, /원자력|원전|SMR|전력|변압기/],
+  ['조선', /조선|선박/g, /조선/],
+  ['게임·콘텐츠', /게임|콘텐츠|웹툰|엔터테인먼트/g, /게임|웹툰|엔터|콘텐츠/],
+];
+export async function dartThemes({ name, code, listDate }) {
+  const key = process.env.DART_API_KEY; if (!key) return { error: 'no-key' };
+  const base = new Date((listDate || new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)) + 'T00:00:00Z');
+  const fmt = (d) => d.toISOString().slice(0, 10).replace(/-/g, '');
+  const bgn = fmt(new Date(base.getTime() - 200 * 864e5)), end = fmt(new Date(Math.min(base.getTime() + 2 * 864e5, Date.now() + 9 * 3600e3)));
+  const target = normCorp(name);
+  let rpt = null;
+  const pickRpt = (list) => (list || []).filter((x) => /투자설명서|증권신고서\(지분증권\)/.test(x.report_nm) && !/일괄|채무/.test(x.report_nm))
+    .sort((a, b) => (/투자설명서/.test(b.report_nm) - /투자설명서/.test(a.report_nm)) || b.rcept_no.localeCompare(a.rcept_no))[0] || null;
+  try {
+    const map = await corpMap(key);
+    let cands = map.get(target) || [];
+    if (code) { const c2 = cands.filter((c) => c.stock === code); if (c2.length) cands = c2; }
+    cands.sort((a, b) => b.mod.localeCompare(a.mod));
+    for (const c of cands.slice(0, 3)) {
+      const j = JSON.parse(await fetchText(`${DART}/list.json?crtfc_key=${key}&corp_code=${c.corp}&bgn_de=${bgn}&end_de=${end}&page_count=100`, { timeout: 8000 }));
+      rpt = pickRpt(j.list); if (rpt) break;
+    }
+  } catch (e) { /* 아래에서 종목명 검색 */ }
+  if (!rpt) return { error: 'report-not-found' };
+  const files = unzip(await fetchBin(`${DART}/document.xml?crtfc_key=${key}&rcept_no=${rpt.rcept_no}`, 25000));
+  const txt = Object.values(files).map(docText).join('\n');
+  // '사업의 내용' 부분이 있으면 그 구간만 (위험요소·재무 서술의 잡음을 줄이려고)
+  const bi = txt.search(/사업의\s*내용/); const body = bi >= 0 ? txt.slice(bi, bi + 400000) : txt;
+  const counts = THEME_KW.map(([k, re]) => [k, (body.match(re) || []).length]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+  const top = counts[0] ? counts[0][1] : 0;
+  const themes = counts.filter(([, n]) => n >= 15 && n >= top * 0.25).slice(0, 3).map(([k, n]) => ({ k, n }));
+  return { rcept_no: rpt.rcept_no, report: rpt.report_nm, len: body.length, themes, counts: counts.slice(0, 8) };
+}
+export async function naverThemes(pages = 8) {
+  const out = [];
+  for (let p = 1; p <= pages; p++) {
+    const html = await fetchText(`https://finance.naver.com/sise/theme.naver?&page=${p}`, { encoding: 'euc-kr', headers: { Referer: 'https://finance.naver.com/' }, timeout: 8000 });
+    const rows = html.split(/<tr[\s>]/i).slice(1);
+    let got = 0;
+    for (const r of rows) {
+      const m = r.match(/sise_group_detail\.naver\?type=theme&(?:amp;)?no=(\d+)"[^>]*>([^<]+)</);
+      if (!m) continue;
+      const tds = r.split(/<td\b/i).slice(1).map((c) => strip(c.slice(c.indexOf('>') + 1)));
+      const pcts = tds.map((s) => s.match(/^[+-]?[\d.]+%$/) ? parseFloat(s) : null).filter((v) => v != null);
+      const ints = tds.map((s) => /^\d+$/.test(s) ? +s : null).filter((v) => v != null);
+      out.push({ no: +m[1], name: strip(m[2]), d1: pcts[0] ?? null, d3: pcts[1] ?? null, up: ints[0] ?? null, flat: ints[1] ?? null, down: ints[2] ?? null });
+      got++;
+    }
+    if (!got) break;
+  }
+  // 오늘 등락률 순위(1=가장 강함)
+  const byD1 = out.slice().sort((a, b) => (b.d1 ?? -99) - (a.d1 ?? -99));
+  byD1.forEach((t, i) => { t.rank = i + 1; });
+  return { n: out.length, themes: out };
+}

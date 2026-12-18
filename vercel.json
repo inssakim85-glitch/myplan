@@ -46,6 +46,12 @@
     },
     "api/mktidx.js": {
       "maxDuration": 30
+    },
+    "api/themes.js": {
+      "maxDuration": 30
+    },
+    "api/ipotheme.js": {
+      "maxDuration": 45
     }
   },
   "regions": [
