@@ -580,6 +580,7 @@ html.m .ihtop,html.t .ihtop{grid-template-columns:1fr}html.m .ihgrid,html.t .ihg
 .ihme td{background:#f0f9ff;border-bottom:2px solid #bae6fd}
 .ihnear td{background:#fef9c3}.ihnear-k{display:inline-block;width:10px;height:10px;border-radius:3px;background:#fde68a;vertical-align:-1px}
 .sctbl td.ihsim{background:#dcfce7;color:#166534;font-weight:600}.ihsim-k{display:inline-block;width:10px;height:10px;border-radius:3px;background:#bbf7d0;vertical-align:-1px}.ihchips{white-space:normal!important;min-width:150px}.ihchips span{display:inline-block;font-size:11px;padding:1px 6px;margin:1px 2px;border-radius:8px;background:#ecfdf5;color:#047857;border:1px solid #bbf7d0}
+.ihscen{margin-top:14px;border:1px dashed #f59e0b;background:#fffbeb;border-radius:12px;padding:10px 14px}.ihscg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}.ihsc{border-radius:10px;padding:10px 12px;background:#fff;border:1px solid #e5e7eb}.ihsc.up{border-color:#fecaca}.ihsc.dn{border-color:#bfdbfe}.ihsc .t{font-weight:700;font-size:13px}.ihsc .r{display:flex;gap:18px;margin:6px 0}.ihsc .r div{display:flex;flex-direction:column}.ihsc .r b{font-size:18px}.ihsc .r em{font-style:normal;font-size:12px}.ihsc .ex{display:flex;flex-wrap:wrap;gap:4px}.ihsc .ex span{font-size:11px;background:#f3f4f6;border-radius:8px;padding:1px 6px}.ihsc .ex em{font-style:normal}@media(max-width:700px){.ihscg{grid-template-columns:1fr}}.ihcond{list-style:none;margin:0;padding:0}.ihcond li{display:flex;gap:8px;padding:5px 0;border-top:1px solid #f1f5f9;font-size:12.5px}.ihcond li:first-child{border-top:0}.ihcond li.on{background:linear-gradient(90deg,#fff7ed,transparent)}.ihcond i{font-style:normal;width:16px;text-align:center;flex:none;font-weight:700}.ihcond i.ok{color:#dc2626}.ihcond i.no{color:#cbd5e1}.ihcond i.q{color:#f59e0b}.ihcond .v{color:#0f172a}.ihcond i.dnx{color:#2563eb}.ihchk{margin-top:8px;font-size:12.5px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}.ihchk span{background:#fff;border:1px solid #fde68a;border-radius:8px;padding:2px 8px}
 </style>
 </head>
 <body>
@@ -2519,6 +2520,87 @@ function ihPredict(t,years){
 }
 /* --- 화면 --- */
 const pctR=v=>(v>=1?'+':'')+((v-1)*100).toFixed(0)+'%';
+/* 나스닥 일봉 (양쪽 시나리오의 '전날 미국장' 조건용) */
+let ihNas=null,ihNasBusy=false;
+function ihNasLoad(){
+  if(ihNasBusy||(ihNas&&Date.now()-ihNas.ts<3*3600e3))return;ihNasBusy=true;
+  const from=fmtD(addDays(new Date(),-150)).replace(/-/g,'');
+  fetch('/api/mktidx?sym=NASDAQ&from='+from).then(r=>r.json()).then(j=>{if(j.rows&&j.rows.length){ihNas={ts:Date.now(),rows:j.rows.map(r=>[r.d.slice(0,4)+'-'+r.d.slice(4,6)+'-'+r.d.slice(6),r.c])};renderSC()}}).catch(()=>{}).finally(()=>{ihNasBusy=false});
+}
+function ihNasPrev(ld){ // 상장일 직전 미국장 등락률
+  if(ld>todayS())return {wait:true};
+  if(!ihNas)return null;const s=ihNas.rows;let i=-1;for(let j=0;j<s.length;j++){if(s[j][0]<ld)i=j;else break}
+  return i>0?{r:s[i][1]/s[i-1][1]-1,d:s[i][0]}:null;
+}
+/* 테마: 종목 테마(DART 신고서 키워드) + 네이버 테마 시세(조회 시점 등락률 순위) */
+const IH_THEME_NV={'AI':/인공지능|AI|챗봇|생성형|온디바이스/,'우주·위성':/우주|위성/,'방산':/방위산업|방산/,'로봇':/로봇/,'반도체':/반도체|HBM|CXL|유리기판/,'2차전지':/2차전지|리튬|전고체/,'바이오':/바이오|제약|신약|항암|비만/,'보안':/보안/,'드론':/드론|UAM/,'자율주행':/자율주행|라이다/,'디스플레이':/OLED|디스플레이/,'전력·원전':/원자력|원전|SMR|전력|변압기/,'조선':/조선/,'게임·콘텐츠':/게임|웹툰|엔터|콘텐츠/};
+let ihNvTh=null,ihNvBusy=false;const ihThm={},ihThmBusy={};
+function ihNvLoad(){
+  if(ihNvBusy||(ihNvTh&&Date.now()-ihNvTh.ts<3600e3))return;ihNvBusy=true;
+  fetch('/api/themes').then(r=>r.json()).then(j=>{if(j.themes&&j.themes.length){ihNvTh={ts:Date.now(),list:j.themes,n:j.themes.length};renderSC()}}).catch(()=>{}).finally(()=>{ihNvBusy=false});
+}
+function ihThemeOf(t){ // 종목 테마 (7일 캐시)
+  const k=t.name;if(ihThm[k])return ihThm[k];
+  try{const c=JSON.parse(localStorage.getItem('pdash_ihtheme')||'{}')[k];if(c&&Date.now()-c.ts<7*864e5){ihThm[k]=c;return c}}catch(e){}
+  if(!ihThmBusy[k]){ihThmBusy[k]=1;fetch('/api/ipotheme?'+new URLSearchParams({name:k,code:t.code||'',listDate:t.ld||''})).then(r=>r.json()).then(j=>{const c={ts:Date.now(),themes:j.themes||[],err:j.error||''};ihThm[k]=c;try{const all=JSON.parse(localStorage.getItem('pdash_ihtheme')||'{}');all[k]=c;localStorage.setItem('pdash_ihtheme',JSON.stringify(all))}catch(e){}renderSC()}).catch(()=>{ihThm[k]={ts:Date.now(),themes:[],err:'fail'}})}
+  return null;
+}
+function ihThemeHeat(themes){ // 종목 테마별로 관련 네이버 테마들의 평균 등락률과, 그 값이 전체 테마 중 몇 % 위치인지
+  if(!ihNvTh)return null;const L=ihNvTh.list.filter(x=>!/신종플루|방역/.test(x.name)&&x.d1!=null),all=L.map(x=>x.d1).sort((a,b)=>b-a);
+  const per=themes.map(th=>{const re=IH_THEME_NV[th.k];const M=re?L.filter(x=>re.test(x.name)):[];if(!M.length)return null;const avg=M.reduce((s,x)=>s+x.d1,0)/M.length;
+    const pos=all.filter(v=>v>avg).length/all.length; // 0=가장 강함
+    return {k:th.k,n:th.n,avg,pos,cnt:M.length,top:M.sort((a,b)=>b.d1-a.d1)[0]}}).filter(Boolean);
+  return {main:per[0]||null,all:per,N:L.length,ipo:L.find(x=>/신규상장/.test(x.name))||null};
+}
+/* 결과가 양쪽으로 갈리는 유형: 공모가 밴드 하단 미만 확정 또는 기관경쟁률 150:1 미만 → 강세/약세 시나리오와 각 조건 */
+function ihScen(R,t){
+  if(!R||R.spac)return '';
+  const isT=r=>!!((r.bl&&r.p&&r.p<r.bl)||(r.inst&&r.inst<150));
+  if(!isT(t))return '';
+  const G=R.T.all.filter(isT);if(G.length<6)return '';
+  ihNasLoad();
+  const UP=1.5,up=G.filter(r=>r.high/r.p>=UP),dn=G.filter(r=>r.high/r.p<UP);
+  const sc=A=>({n:A.length,o:ihMedOf(A.map(r=>r.open/r.p)),h:ihMedOf(A.map(r=>r.high/r.p)),ex:A.slice().sort((a,b)=>b.ld.localeCompare(a.ld)).slice(0,4)});
+  const U=sc(up),D=sc(dn),ld=t.ld||todayS();
+  const rec=G.filter(r=>ihDays(r.ld,ld)<=180),recUp=rec.filter(r=>r.high/r.p>=UP).length;
+  const why=[t.bl&&t.p<t.bl?`공모가가 밴드 하단보다 ${Math.round((1-t.p/t.bl)*100)}% 낮게 확정`:'',t.inst&&t.inst<150?`기관경쟁률 ${won(Math.round(t.inst))}:1`:''].filter(Boolean).join(' · ');
+  const pp=r=>won(floorTick(t.p*r));
+  const ex=A=>A.ex.map(r=>`<span>${esc(r.name)} <em class="${r.high>=r.p?'pos':'neg'}">${pctR(r.high/r.p)}</em></span>`).join('');
+  // ---- 조건 값 ----
+  const disc=t.bl&&t.p?1-t.p/t.bl:null;                                   // 밴드 하단 대비 할인 폭
+  const instAmt=t.instFree!=null&&t.p?t.instFree*t.p:null;                // 기관 미확약(매도 가능) 금액
+  const hx=ihFeat(t,R.T.all.concat([t]))[8],heat=hx==null?null:Math.exp(hx)-1; // 최근 30일 공모주 시초 평균
+  const nas=ihNasPrev(ld);
+  const pc=v=>(v>=0?'+':'')+(v*100).toFixed(1)+'%';
+  const nasTxt=nas&&nas.wait?'상장 전날 밤 확인':nas?`${pc(nas.r)} (${md(nas.d)})`:'불러오는 중…';
+  const sect=ihSect(t.ind);
+  // 요인별로 이번 종목 값이 강세 쪽인지 약세 쪽인지 하나로 나눔 (기준은 과거 강세·약세 종목 중간값의 가운데)
+  const F=[];
+  if(disc!=null)F.push(disc>=0.15?['up','공모가 할인',`하단 대비 -${Math.round(disc*100)}%`,'밴드보다 크게 낮춰 가격 매력이 있어요']:['dn','공모가 할인',`하단 대비 -${Math.round(disc*100)}%`,'할인 폭이 작아 가격 매력이 약해요']);
+  if(instAmt!=null)F.push(instAmt<=1.5e10?['up','기관 매도 가능 물량',`미확약 ${short(instAmt)}원`,'기관이 다 팔아도 시장이 받아낼 만한 크기예요']:['dn','기관 매도 가능 물량',`미확약 ${short(instAmt)}원`,'상장 초반 기관 매도 부담이 커요']);
+  if(nas&&!nas.wait)F.push(nas.r>=0?['up','전날 미국장',`나스닥 ${pc(nas.r)} (${md(nas.d)})`,'위험자산 선호 분위기예요']:['dn','전날 미국장',`나스닥 ${pc(nas.r)} (${md(nas.d)})`,'투자 심리가 위축될 수 있어요']);
+  if(heat!=null)F.push(heat>=0.35?['up','최근 공모주 분위기',`최근 30일 시초 평균 ${(heat>=0?'+':'')+Math.round(heat*100)}%`,'공모주 매수세가 살아 있어요']:['dn','최근 공모주 분위기',`최근 30일 시초 평균 ${(heat>=0?'+':'')+Math.round(heat*100)}%`,'공모주 시초가 흐름이 약해요']);
+  ihNvLoad();const thm=ihThemeOf(t),th=thm&&thm.themes.length?ihThemeHeat(thm.themes):null;
+  const thName=thm&&thm.themes.length?thm.themes.map(x=>x.k).join('·'):'';
+  const chk=[];
+  if(th&&th.main){const m=th.main,sg=v=>(v>=0?'+':'')+v.toFixed(1)+'%';
+    const txt=`${thName} · 네이버 ${m.k} 관련 테마 ${m.cnt}개 평균 ${sg(m.avg)} (전체 테마 중 상위 ${Math.max(1,Math.round(m.pos*100))}%)`;
+    if(m.pos<=0.3)F.push(['up','테마',txt,'지금 시장에서 강한 테마예요']);else if(m.pos>=0.7)F.push(['dn','테마',txt,'지금 시장에서 약한 테마예요']);else chk.push(['테마',txt+' — 보통'])}
+  else if(thm&&!thm.themes.length)chk.push(['테마',`${sect} — 신고서에서 뚜렷한 테마를 못 찾았어요`]);
+  else if(thm&&th&&!th.main)chk.push(['테마',`${thName} — 네이버 테마 목록에 맞는 테마가 없어요`]);
+  else chk.push(['테마','불러오는 중…']);
+  if(th&&th.ipo&&heat!=null){const f=F.find(x=>x[1]==='최근 공모주 분위기');if(f)f[2]+=` · 오늘 '${th.ipo.name}' 테마 ${th.ipo.d1>=0?'+':''}${th.ipo.d1}%`}
+  if(!(nas&&!nas.wait))chk.push(['전날 미국장',nas&&nas.wait?'상장 전날 밤 나스닥 등락':'불러오는 중…']);
+  const fl=k=>{const L=F.filter(f=>f[0]===k);return L.length?`<ul class="ihcond">${L.map(f=>`<li class="on"><i class="${k==='up'?'ok':'dnx'}">${k==='up'?'▲':'▼'}</i><div><b>${f[1]}</b> <span class="v">${f[2]}</span><div class="mut">${f[3]}</div></div></li>`).join('')}</ul>`:'<div class="mut" style="font-size:12px;padding:4px 0">해당하는 요인이 없어요</div>'};
+  const box=(cls,ttl,cond,S,k,lab)=>`<div class="ihsc ${cls}"><div class="t">${ttl} <span class="mut">${cond} · 과거 ${S.n}종목 (${Math.round(S.n/G.length*100)}%)</span></div>
+    ${S.n?`<div class="r"><div><span class="mut">시초</span><b>${pp(S.o)}원</b><em class="${S.o>=1?'pos':'neg'}">${pctR(S.o)}</em></div><div><span class="mut">고가</span><b>${pp(S.h)}원</b><em class="${S.h>=1?'pos':'neg'}">${pctR(S.h)}</em></div></div>
+    <div class="ex">${ex(S)}</div>`:''}
+    <div class="ihsub" style="margin:10px 0 2px">${lab} <span class="mut" style="font-weight:400">${F.filter(f=>f[0]===k).length}개</span></div>${fl(k)}</div>`;
+  return `<div class="ihscen"><div class="ihsub">결과가 양쪽으로 갈리는 유형이에요 <span class="mut" style="font-weight:400">· ${why}</span></div>
+    <div class="ihscg">${box('up','📈 강세 시나리오','고가 +50% 이상',U,'up','이 종목의 강세 요인')}${box('dn','📉 약세 시나리오','고가 +50% 미만',D,'dn','이 종목의 약세 요인')}</div>
+    ${chk.length?`<div class="ihchk"><b>참고</b> ${chk.map(c=>`<span>${c[0]}: ${c[1]}</span>`).join('')}</div>`:''}
+    <div class="mut" style="font-size:12px;margin-top:6px">최근 ${ihWin}년 같은 유형 ${G.length}종목의 상장일 결과(중간값)예요.${rec.length?` 최근 6개월에는 ${rec.length}종목 중 <b>${recUp}종목이 강세</b>였어요.`:''} 위 예상가는 두 경우의 중간쯤이라 실제로는 잘 안 나와요 — 매도 계획은 두 시나리오로 나눠 세우는 걸 추천해요.</div></div>`;
+}
 function ihCard(c){
   const H=S.ipohist,nRows=Object.keys(H.rows||{}).length,P=+c.price||0;
   const tn=ihTargetNo(c),tg=tn&&H.targets&&H.targets[tn.no],t=tg&&tg.r;
@@ -2566,6 +2648,7 @@ function ihCard(c){
       ${R.spac?`<li><b>직전에 상장한 스팩 3개</b> (${(R.recent||[]).slice(0,3).map(r=>esc(r.name)).join(', ')})의 중간값: 시초 ${pctR(R.knn.o)} · 고가 ${pctR(R.knn.h)} — 스팩은 최근 스팩 흐름을 따라가는 경향이 커서 이걸 써요</li>`:`<li><b>비슷한 과거 종목 5개</b> (${comps.map(r=>esc(r.name)).join(', ')})의 중간값: 시초 ${pctR(R.knn.o)} · 고가 ${pctR(R.knn.h)}</li>`}
       <li><b>최종</b> — 회귀식과 ${R.spac?'최근 스팩':'유사종목'} 결과를 반반 평균 → 시초 ${pctR(R.open)} · 고가 ${pctR(R.high)}. 고가는 시초보다 낮지 않게 맞추고, 공모가의 0.6~4배 안으로 제한해요. 범위는 과거 검증 오차(±1 표준편차)예요.</li>
     </ol></div>`;
+  const scen=ihScen(R,t);
   return `<div class="card ihcard">${head}
   <div class="ihtop">
     <div class="ihbig"><div class="l">예상 시초가</div><div class="v">${px(R.open)}<small>원</small></div><div class="s"><b class="${R.open>=1?'pos':'neg'}">${pctR(R.open)}</b> · 범위 ${pctR(R.openR[0])} ~ ${pctR(R.openR[1])}</div>${listed?`<div class="act">실제 ${won(t.open)}원 (${pctR(t.open/t.p)})</div>`:''}</div>
@@ -2576,6 +2659,7 @@ function ihCard(c){
       <div class="mut" style="font-size:11px">비교: 그냥 과거 중앙값으로 찍었을 때 오차 시초 ±${R.T.base.o.toFixed(0)}%p · 고가 ±${R.T.base.h.toFixed(0)}%p</div>
       <div class="mut" style="font-size:11px;margin-top:4px">회귀식 시초 ${pctR(R.ridge.o)} / 고가 ${pctR(R.ridge.h)} · ${R.spac?'최근 스팩 3개':'유사종목'} 시초 ${pctR(R.knn.o)} / 고가 ${pctR(R.knn.h)}의 평균</div></div>
   </div>
+  ${scen}
   <div class="ihgrid">
     <div><div class="ihsub">매도가능 주체 <span class="mut">· 상장일 유통가능 ${t.free?won(t.free)+'주':'-'}${fa?' · '+short(fa)+'원':''}${t.post&&t.free?' · 전체의 '+(t.free/t.post*100).toFixed(1)+'%':''}</span></div>
       ${ft?`<div class="ihbar">${segs.map(s=>`<i style="width:${s[3]/ft*100}%;background:${s[2]}" title="${esc(s[1])} ${won(s[3])}주"></i>`).join('')}</div>
@@ -2585,7 +2669,7 @@ function ihCard(c){
     </div>
     <div><div class="ihsub">이 종목 지표</div><table class="ihf">${IH_F.map((n,i)=>R.spac&&[3,7,9].includes(i)?'':`<tr><td>${R.spac&&i===8?'최근 스팩 분위기':n}</td><td>${fmtF[i](fv[i])}</td></tr>`).join('')}</table></div>
   </div>
-  ${why}
+  ${scen?'':why}
   <div class="ihsub" style="margin-top:14px">${R.spac?'최근 상장한 스팩 <span class="mut" style="font-weight:400">· <span class="ihnear-k"></span> 유통금액이 이번 종목과 ±20% 이내</span>':'가장 비슷했던 과거 종목 <span class="mut" style="font-weight:400">· <span class="ihsim-k"></span> 이번 종목과 비슷해서 골라진 값</span>'}</div>
   <div class="tw"><table class="sctbl"><thead><tr><th>종목</th><th>상장일</th><th class="num">기관경쟁률</th><th class="num">청약경쟁률</th><th class="num">확약(배정후)</th><th class="num">유통금액</th><th class="num">시초</th><th class="num">고가</th>${R.spac?'':'<th>비슷한 점</th>'}</tr></thead><tbody>
   <tr class="ihme"><td><b>${esc(t.name||c.name)}</b> <span class="tag" style="background:#e0f2fe;color:#0369a1">이번 종목</span></td><td>${t.ld?ymd2(t.ld):'-'}</td><td class="num">${t.inst?won(Math.round(t.inst))+':1':'-'}</td><td class="num">${t.sub?won(Math.round(t.sub))+':1':'-'}</td><td class="num">${t.lockB!=null?t.lockB+'%':(t.lockA!=null?t.lockA+'% <span class="mut">(신청)</span>':'-')}</td><td class="num">${t.free&&t.p?short(t.free*t.p):'-'}</td><td class="num mut">-</td><td class="num mut">-</td>${R.spac?'':'<td></td>'}</tr>
