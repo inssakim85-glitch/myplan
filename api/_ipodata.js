@@ -272,24 +272,15 @@ export async function dartThemes({ name, code, listDate }) {
   const themes = counts.filter(([, n]) => n >= 15 && n >= top * 0.25).slice(0, 3).map(([k, n]) => ({ k, n }));
   return { rcept_no: rpt.rcept_no, report: rpt.report_nm, len: body.length, themes, counts: counts.slice(0, 8) };
 }
-export async function naverThemes(pages = 8) {
+export async function naverThemes(pages = 4) {
+  // 네이버페이 증권 모바일 API (PC 테마 페이지가 스크립트 화면으로 바뀌어 JSON을 직접 사용)
   const out = [];
   for (let p = 1; p <= pages; p++) {
-    const html = await fetchText(`https://finance.naver.com/sise/theme.naver?&page=${p}`, { encoding: 'euc-kr', headers: { Referer: 'https://finance.naver.com/' }, timeout: 8000 });
-    const rows = html.split(/<tr[\s>]/i).slice(1);
-    let got = 0;
-    for (const r of rows) {
-      const m = r.match(/sise_group_detail\.naver\?type=theme&(?:amp;)?no=(\d+)"[^>]*>([^<]+)</);
-      if (!m) continue;
-      const tds = r.split(/<td\b/i).slice(1).map((c) => strip(c.slice(c.indexOf('>') + 1)));
-      const pcts = tds.map((s) => s.match(/^[+-]?[\d.]+%$/) ? parseFloat(s) : null).filter((v) => v != null);
-      const ints = tds.map((s) => /^\d+$/.test(s) ? +s : null).filter((v) => v != null);
-      out.push({ no: +m[1], name: strip(m[2]), d1: pcts[0] ?? null, d3: pcts[1] ?? null, up: ints[0] ?? null, flat: ints[1] ?? null, down: ints[2] ?? null });
-      got++;
-    }
-    if (!got) break;
+    const j = JSON.parse(await fetchText(`https://m.stock.naver.com/api/stocks/theme?page=${p}&pageSize=100`, { headers: { Referer: 'https://m.stock.naver.com/' }, timeout: 8000 }));
+    const g = j.groups || [];
+    for (const x of g) out.push({ no: +x.no, name: String(x.name || ''), d1: x.changeRate != null ? +x.changeRate : null, up: x.riseCount ?? null, flat: x.steadyCount ?? null, down: x.fallCount ?? null, n: x.totalCount ?? null });
+    if (g.length < 100) break;
   }
-  // 오늘 등락률 순위(1=가장 강함)
   const byD1 = out.slice().sort((a, b) => (b.d1 ?? -99) - (a.d1 ?? -99));
   byD1.forEach((t, i) => { t.rank = i + 1; });
   return { n: out.length, themes: out };
